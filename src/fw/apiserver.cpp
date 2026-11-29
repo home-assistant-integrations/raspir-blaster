@@ -476,26 +476,30 @@ THTTPStatus CApiServer::HandleGetConfig (u8 *pBuf, unsigned *pLen)
 // read-only case (normal mode, password already checked by the caller).
 THTTPStatus CApiServer::WriteConfigJSON (u8 *pBuf, unsigned *pLen)
 {
-	TWiFiStatus WiFi;
-	WiFi.bConfigured = false;
-	WiFi.bPasswordSet = false;
-	WiFi.SSID[0] = '\0';
-	WiFi.Country[0] = '\0';
+	// The values on the card, i.e. what applies after the next restart
+	// (and what POST /api/config merges with), not the configuration this
+	// boot runs with: otherwise a page reloaded after a save would show
+	// the old values. Without a file, the running configuration.
+	char FileBuf[CONFIG_FILE_BUF_SIZE];
+	unsigned nFileLen;
 
-	FIL File;
-	if (f_open (&File, WPA_CONFIG_PATH, FA_READ | FA_OPEN_EXISTING) == FR_OK)
+	TWiFiStatus WiFi;
+	if (ReadSmallFile (WPA_CONFIG_PATH, FileBuf, sizeof FileBuf, &nFileLen))
 	{
-		static char s_WpaBuf[CONFIG_FILE_BUF_SIZE];
-		UINT nRead = 0;
-		if (f_read (&File, s_WpaBuf, sizeof s_WpaBuf - 1, &nRead) == FR_OK)
-		{
-			s_WpaBuf[nRead] = '\0';
-			WPAConfigRead (s_WpaBuf, nRead, &WiFi);
-		}
-		f_close (&File);
+		WPAConfigRead (FileBuf, nFileLen, &WiFi);
+	}
+	else
+	{
+		memset (&WiFi, 0, sizeof WiFi);
 	}
 
+	TConfig FileConfig;
 	const TConfig *pC = m_pCtx->pConfig;
+	if (ReadSmallFile (DEVICE_CONFIG_PATH, FileBuf, sizeof FileBuf, &nFileLen))
+	{
+		ConfigParse (FileBuf, nFileLen, &FileConfig, 0, 0);
+		pC = &FileConfig;
+	}
 
 	CJSONWriter J ((char *) pBuf, *pLen);
 	J.BeginObject ();

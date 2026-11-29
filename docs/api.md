@@ -236,6 +236,11 @@ curl http://192.168.4.1/api/config
 }
 ```
 
+The values are those in the files on the card, i.e. what applies after
+the next restart, so a read right after `POST /api/config` already shows the
+saved values. Without a `raspir-blaster.conf` on the card, the configuration
+the device runs with is returned.
+
 Credentials are never returned, only whether they are set
 (`..._set` fields); `mqtt_user` and `mqtt_password` are included by value
 only when applicable (`mqtt_user` if `mqtt_user_set`).
