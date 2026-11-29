@@ -5,7 +5,7 @@
 - [x] 1.3 Top-level Makefile: `web-header` step before `firmware` (like `version-header`), deleting objects whose `.d` mentions `webpage.h` when the header changes
 - [x] 1.4 Add a placeholder `src/web/index.html` (file header comment, CSP meta, "raspir-blaster" title); pad it to ~32 KB only for the spike (1.6)
 - [x] 1.5 `CApiServer`: serve `/` and `/index.html` from `s_WebPage` as `text/html; charset=utf-8`; raise `API_MAX_CONTENT_SIZE` to 48 KB; `static_assert` on the page size
-- [ ] 1.6 Hardware spike on the Zero W over Wi-Fi: `curl -o page.html http://<device>/` gets all ~40 KB (compare with the stripped page, e.g. `xxd -r -p` of `build/generated/webpage.h`), 20 times in a row; record the result in design.md (Risks)
+- [x] 1.6 Hardware spike on the Zero W over Wi-Fi: `curl -o page.html http://<device>/` gets all ~40 KB (compare with the stripped page, e.g. `xxd -r -p` of `build/generated/webpage.h`), 20 times in a row; record the result in design.md (Risks)
 
 ## 2. Config merge in `src/core` (TDD)
 
@@ -20,16 +20,16 @@
 - [x] 3.1 `HandlePostConfig`: load and leniently parse `SD:/raspir-blaster.conf` as the base (defaults if missing), apply given fields with `ConfigApplyField`, collect invalid fields as before
 - [x] 3.2 Wi-Fi: keep the current PSK (and `bPSKIsHex`) when `wifi_ssid` equals the current SSID and `wifi_password` is omitted; empty `wifi_password` → open network
 - [x] 3.3 Build all targets without warnings (`make`), `make test` green
-- [ ] 3.4 Hardware check with `curl`: the spec scenarios "Omitted keys keep their value", "Empty value clears a key", "Wi-Fi password kept", "Two saves before a restart"
+- [x] 3.4 Hardware check with `curl`: the spec scenarios "Omitted keys keep their value", "Empty value clears a key", "Wi-Fi password kept", "Two saves before a restart"
 
 ## 4. mDNS and Home Assistant link
 
 - [x] 4.1 Discovery tests: `configuration_url` in both payloads, identical device objects, payload still fits with `255.255.255.255`
 - [x] 4.2 `DiscoveryBuildPayload`/`DiscoveryBuildEventPayload`: new `pConfigurationURL` parameter in the `device` object
 - [x] 4.3 `CIRMqttClient`: build `http://<ip>/` from the net config on connect and pass it
-- [ ] 4.3a Hardware: the device page in Home Assistant shows "Visit" and opens the web page
+- [x] 4.3a Hardware: the device page in Home Assistant shows "Visit" and opens the web page
 - [x] 4.4 `CKernel`: add `path=/` to the mDNS TXT records
-- [ ] 4.4a Hardware: `dns-sd -L` shows the `path=/` record
+- [x] 4.4a Hardware: `dns-sd -L` shows the `path=/` record
 
 ## 5. Mock server for page development
 
@@ -57,9 +57,15 @@
 ## 7. Hardware tests
 
 - [ ] 7.1 Zero W in setup mode: phone joins the AP, opens `http://192.168.4.1/`, configures broker and Wi-Fi, restarts; device joins the home network and MQTT
-- [ ] 7.2 Normal mode: change `mqtt_host` only from the page, restart; MQTT credentials are unchanged
-- [ ] 7.3 Firmware update from the page with a newer release zip and with the same release (confirm and cancel paths); the version shown after the reconnect is right
+- [x] 7.2 Normal mode: change `mqtt_host` only from the page, restart; MQTT credentials are unchanged
+- [x] 7.3 Firmware update from the page with a newer release zip and with the same release (confirm and cancel paths); the version shown after the reconnect is right
 - [ ] 7.4 Pi 4 or Pi 3 B over Ethernet: page loads, status and update work
+
+## 7b. Found during the hardware tests
+
+- [x] 7b.1 Start the API server once the network has an IP address (Circle's listener fixes its checksum IP at creation; before, every connection got a RST in normal mode)
+- [x] 7b.2 Read the configuration back from the card, not from the running configuration (a reload after a save showed old values)
+- [x] 7b.3 Write `wpa_supplicant.conf` in the format of `wpa_supplicant.conf.example` (the Raspberry Pi OS format made the Zero W boot-loop)
 
 ## 8. Documentation
 

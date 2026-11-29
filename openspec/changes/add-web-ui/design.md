@@ -148,7 +148,7 @@ Errors say what happened and what to do, for example: "The file is for a Compute
 
 ## Risks / Trade-offs
 
-- [One `Send()` of up to 40 KB with `MSG_DONTWAIT` has not been tried with Circle's TCP on the Zero W's Wi-Fi] → the first implementation task is a hardware spike that serves a 40 KB test page. If it truncates, the fallback is to lower the page budget, or to send through `MSG_MORE` chunks from a `Worker` override. That override is impossible today, so the budget would be the remaining lever.
+- [One `Send()` of up to 40 KB with `MSG_DONTWAIT` over Circle's TCP on the Zero W's Wi-Fi] → checked on hardware (task 1.6): the 33.8 KB page arrived byte-identical 20 times out of 20, in about 45 ms each. If a future page truncates, lower the budget; a chunked `Send()` would need a `Worker` override, which `CHTTPDaemon` does not allow.
 - [Memory: a 48 KB content buffer per worker, up to 10 workers, about 480 KB] → acceptable on 512 MB boards. Upload memory is unchanged.
 - [No security headers (X-Frame-Options, CSP header): another site could frame the page (clickjacking)] → every state-changing action in normal mode needs the password typed into the page's own dialog, and the meta CSP limits what the page itself loads. Accepted for a home LAN; documented.
 - [Cross-site POST from another web page in the same browser (CSRF)] → normal mode needs `ota_password`, which another site doesn't know. In setup mode the API is open anyway, by the existing design.
