@@ -9,6 +9,8 @@ the [README](README.md#releases).
 
 ## [Unreleased]
 
+## [2026.11.6] - 2026-11-29
+
 ### Added
 
 - Two Home Assistant scripts in `ha/scripts/`, "Learn IR code" and "Forget IR
@@ -207,7 +209,8 @@ verified on hardware yet.
 - GitHub Actions: CI builds and tests every pushed commit, and a manual
   release workflow publishes versioned releases.
 
-[unreleased]: https://github.com/home-assistant-integrations/raspir-blaster/compare/2026.11.5...HEAD
+[unreleased]: https://github.com/home-assistant-integrations/raspir-blaster/compare/2026.11.6...HEAD
+[2026.11.6]: https://github.com/home-assistant-integrations/raspir-blaster/compare/2026.11.5...2026.11.6
 [2026.11.5]: https://github.com/home-assistant-integrations/raspir-blaster/compare/2026.11.4...2026.11.5
 [2026.11.4]: https://github.com/home-assistant-integrations/raspir-blaster/compare/2026.11.3...2026.11.4
 [2026.11.3]: https://github.com/home-assistant-integrations/raspir-blaster/compare/2026.11.2...2026.11.3
