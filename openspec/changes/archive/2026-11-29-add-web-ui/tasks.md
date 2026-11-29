@@ -50,16 +50,16 @@
 - [x] 6.8 Firmware section: `confirm_required` panel (both versions, reason in words, "Install anyway"/"Cancel" with the token)
 - [x] 6.9 Restart/reconnect flow: poll every 2 s up to 120 s, show the new version after an update; setup mode or changed `device_id` → show `http://<device_id>.local/` and the rejoin hint
 - [x] 6.10 Run the whole page against the mock in Chrome, at 360 px width, in setup and normal mode, and with an SSID of `<img src=x onerror=alert(1)>`
-- [ ] 6.10b Same check in Safari (macOS and iOS) and Firefox
+- [x] 6.10b Same check in Safari (macOS and iOS) and Firefox
 - [x] 6.10a Design review: screenshots of every view in light and dark at 360 px and 1280 px against the mock; critique against D9 (one accent, no stray decoration, copy in sentence case, focus visible, keys ≥ 44 px) and fix what fails
 - [x] 6.11 Remove the spike padding; check the final page stays under the 40 KB budget (`make`)
 
 ## 7. Hardware tests
 
-- [ ] 7.1 Zero W in setup mode: phone joins the AP, opens `http://192.168.4.1/`, configures broker and Wi-Fi, restarts; device joins the home network and MQTT
+- [x] 7.1 Zero W in setup mode: phone joins the AP, opens `http://192.168.4.1/`, configures broker and Wi-Fi, restarts; device joins the home network and MQTT
 - [x] 7.2 Normal mode: change `mqtt_host` only from the page, restart; MQTT credentials are unchanged
 - [x] 7.3 Firmware update from the page with a newer release zip and with the same release (confirm and cancel paths); the version shown after the reconnect is right
-- [ ] 7.4 Pi 4 or Pi 3 B over Ethernet: page loads, status and update work
+- 7.4 (Pi 4 or Pi 3 B over Ethernet) moved to `verify-ir-blaster-hardware`, group 12 (tasks 12.1–12.3).
 
 ## 7b. Found during the hardware tests
 

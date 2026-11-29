@@ -82,8 +82,16 @@ Moved from `add-ir-event-entity` (its group 3). Use the normal image, not `DIAG_
 - [ ] 11.3 Press the same button twice (or publish the same payload twice to `<topic_base>/received` with `mosquitto_pub`): two events in the logbook, while the sensor's state does not change
 - [ ] 11.4 Cut power while connected: the event entity becomes unavailable within 90 s, and available again after power-up
 
-## 12. Wrap-up
+## 12. Web page over Ethernet (needs a Pi 4 B or Pi 3 B/B+ with an Ethernet cable)
 
-- [ ] 12.1 Complete the report entry (all tests with pass/fail/not run, measured values, environment notes) and reference a follow-up change for every failure
+Moved from `add-web-ui` (its task 7.4). The web page and its fixes were verified on a Zero W over Wi-Fi only.
+
+- [ ] 12.1 Boot with the cable plugged in; open `http://<device_id>.local/`: the page loads completely (compare with `build/generated/webpage.h`), and the status shows "Ethernet" and Home Assistant connected
+- [ ] 12.2 From the page, save a setting and restart: the device comes back over Ethernet and the page shows "Back online"
+- [ ] 12.3 From the page, upload the release zip for the board (`-sdcard.zip`, or `-cm4-emmc.zip` on a CM4 with eMMC): after "Install anyway" the device restarts and the page reports the version
+
+## 13. Wrap-up
+
+- [ ] 13.1 Complete the report entry (all tests with pass/fail/not run, measured values, environment notes) and reference a follow-up change for every failure
 
 > **Board coverage.** These tasks were written for the Raspberry Pi Zero W (`rpi0w` target, `kernel.img`). Since `add-multi-board-builds`, the firmware also builds for the Zero 2 W and Pi 3 (`rpi3`), Pi 4 B and CM4 Lite (`rpi4`) and CM4 with eMMC (`rpi4-emmc`). None of these boards has a verification run yet. Record the board in every report entry. For each further board, repeat groups 2–7, and group 8 on the boards with Ethernet (for CM4 with eMMC, prepare `build/cm4-emmc/` instead of the SD card in 1.2), and check the boot log's "Board: …" line and the Home Assistant device model.
