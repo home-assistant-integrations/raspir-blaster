@@ -51,7 +51,15 @@ The `<topic_base>/received` payload format SHALL stay unchanged (see `ir-message
 - **THEN** the event discovery payload is valid JSON and fits into the discovery payload buffer
 
 ### Requirement: Device metadata
-Every discovery configuration SHALL include a `device` object with `identifiers` `["<device_id>"]`, `name` `raspir-blaster (<device_id>)`, `model` `<board name> (Circle bare-metal)`, `manufacturer` `DIY` and `sw_version` set to the firmware version. `<board name>` is the board model detected at runtime (e.g. `Raspberry Pi Zero W`, `Raspberry Pi 4 Model B`, `Compute Module 4`). The `device` object SHALL be identical in the sensor and the event configuration.
+Every discovery configuration SHALL include a `device` object with:
+- `identifiers` `["<device_id>"]`,
+- `name` `raspir-blaster (<device_id>)`,
+- `model` `<board name> (Circle bare-metal)`,
+- `manufacturer` `DIY`,
+- `sw_version` set to the firmware version,
+- `configuration_url` `http://<ip>/`, the device's current IPv4 address in dotted notation, pointing to its web page.
+
+`<board name>` is the board model detected at runtime (e.g. `Raspberry Pi Zero W`, `Raspberry Pi 4 Model B`, `Compute Module 4`). The IP address SHALL be used rather than the `.local` name, because Home Assistant is often not able to resolve mDNS names. The discovery configurations are published again on every MQTT connect, so a changed address is picked up. The `device` object SHALL be identical in the sensor and the event configuration.
 
 #### Scenario: Device grouping
 - **WHEN** Home Assistant processes the discovery configurations
@@ -60,6 +68,10 @@ Every discovery configuration SHALL include a `device` object with `identifiers`
 #### Scenario: Model reflects the board
 - **WHEN** the firmware runs on a Raspberry Pi 3 Model B+
 - **THEN** each discovery configuration contains `"model":"Raspberry Pi 3 Model B+ (Circle bare-metal)"`
+
+#### Scenario: Link to the web page
+- **WHEN** the device has the address `192.168.1.42` and connects to MQTT
+- **THEN** each discovery configuration contains `"configuration_url":"http://192.168.1.42/"`, and the device page in Home Assistant shows a "Visit" link that opens the web page
 
 ### Requirement: Availability
 The device SHALL be reported as available while connected and as unavailable otherwise, using the retained `online` payload and the `offline` Last Will on `<topic_base>/status`. These are the default availability payloads, so the discovery configurations do not need `payload_available` or `payload_not_available`.
