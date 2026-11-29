@@ -72,6 +72,7 @@ public:
 	                        const char **ppContentType) override;
 
 private:
+	THTTPStatus HandlePage          (u8 *pBuf, unsigned *pLen, const char **ppContentType);
 	THTTPStatus HandleStatus        (u8 *pBuf, unsigned *pLen);
 	THTTPStatus HandleUpdate        (u8 *pBuf, unsigned *pLen);
 	THTTPStatus HandleUpdateConfirm (const char *pFormData, u8 *pBuf, unsigned *pLen);

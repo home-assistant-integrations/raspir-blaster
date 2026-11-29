@@ -669,7 +669,7 @@ void CKernel::StartMDNS (void)
 	BT.Append (m_Model);
 
 	const char *pModeTxt = (m_State == StateSetup) ? "mode=setup" : "mode=normal";
-	const char *ppText[] = {VersionTxt, BoardTxt, pModeTxt, "api=/api/", 0};
+	const char *ppText[] = {VersionTxt, BoardTxt, pModeTxt, "api=/api/", "path=/", 0};
 
 	m_pMDNSPublisher = new CmDNSPublisher (m_pNet);
 	if (m_pMDNSPublisher == 0)

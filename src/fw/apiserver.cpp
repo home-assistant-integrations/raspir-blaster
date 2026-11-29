@@ -24,6 +24,7 @@
 #include "formdata.h"
 #include "jsonwriter.h"
 #include "version.h"
+#include "webpage.h"		// generated from src/web/index.html (scripts/embed-web.sh)
 #include "wpareader.h"
 #include <circle/logger.h>
 #include <circle/net/ipaddress.h>
@@ -34,7 +35,9 @@
 #include <circle/util.h>
 #include <fatfs/ff.h>
 
-#define API_MAX_CONTENT_SIZE	4096
+// Response buffer per worker: CHTTPDaemon sends the whole body from it in one
+// Send(), so it must hold the web page (scripts/embed-web.sh caps it at 40 KB).
+#define API_MAX_CONTENT_SIZE	(48u * 1024u)
 #define API_MAX_MULTIPART_SIZE	(8u * 1024u * 1024u + 4096u)	// 8 MB upload + overhead
 #define WRONG_PASSWORD_DELAY_MS	1000u
 
@@ -43,6 +46,9 @@
 #define CONFIG_FILE_BUF_SIZE	2048
 
 static const char FromApi[] = "api";
+
+static_assert (sizeof s_WebPage <= API_MAX_CONTENT_SIZE,
+	       "web page does not fit the HTTP content buffer");
 
 // Writes pContent to <pFinalPath>.new, syncs, then replaces pFinalPath with
 // it (FatFs cannot rename over an existing file, so the old one is deleted
@@ -77,6 +83,31 @@ static bool WriteFileAtomic (const char *pFinalPath, const char *pContent, size_
 		return false;
 	}
 
+	return true;
+}
+
+// Reads a small text file completely into pBuf (NUL-terminated). False if
+// it is missing, unreadable, or does not fit.
+static bool ReadSmallFile (const char *pPath, char *pBuf, unsigned nSize, unsigned *pLength)
+{
+	FIL File;
+	if (f_open (&File, pPath, FA_READ | FA_OPEN_EXISTING) != FR_OK)
+	{
+		return false;
+	}
+
+	UINT nRead = 0;
+	FRESULT ReadResult = f_read (&File, pBuf, nSize - 1, &nRead);
+	bool bAtEnd = f_eof (&File);
+	f_close (&File);
+
+	if (ReadResult != FR_OK || !bAtEnd)
+	{
+		return false;
+	}
+
+	pBuf[nRead] = '\0';
+	*pLength = nRead;
 	return true;
 }
 
@@ -120,6 +151,11 @@ THTTPStatus CApiServer::GetContent (const char  *pPath,
 		*m_pCtx->pLastActivityMs = NowMs ();
 	}
 
+	if (strcmp (pPath, "/") == 0 || strcmp (pPath, "/index.html") == 0)
+	{
+		return HandlePage (pBuffer, pLength, ppContentType);
+	}
+
 	if (strcmp (pPath, "/api/status") == 0)
 	{
 		return HandleStatus (pBuffer, pLength);
@@ -160,6 +196,20 @@ THTTPStatus CApiServer::GetContent (const char  *pPath,
 	}
 
 	return WriteError (pBuffer, pLength, 404, "not found");
+}
+
+THTTPStatus CApiServer::HandlePage (u8 *pBuf, unsigned *pLen, const char **ppContentType)
+{
+	if (*pLen < s_WebPageLength)	// cannot happen: see the static_assert above
+	{
+		return WriteError (pBuf, pLen, 500, "internal error");
+	}
+
+	memcpy (pBuf, s_WebPage, s_WebPageLength);
+	*pLen = s_WebPageLength;
+	*ppContentType = "text/html; charset=utf-8";
+
+	return HTTPOK;
 }
 
 THTTPStatus CApiServer::HandleStatus (u8 *pBuf, unsigned *pLen)
@@ -512,41 +562,117 @@ THTTPStatus CApiServer::HandlePostConfig (const char *pFormData, u8 *pBuf, unsig
 		}
 	}
 
-	TConfig NewConfig;
-	ConfigSetDefaults (&NewConfig);
+	// Merge base: the configuration currently on the card (not the one
+	// this boot runs with), so saves before a restart accumulate.
+	// Parsed leniently, as at boot: invalid keys count as absent. The
+	// same buffers later hold the files to write.
+	char ConfBuf[CONFIG_FILE_BUF_SIZE];
+	char WpaBuf[CONFIG_FILE_BUF_SIZE];
 
-	const char *pInvalidFields[nConfKeys + 1];	// +1 for wifi_country
+	TConfig NewConfig;
+	unsigned nFileLen;
+	if (ReadSmallFile (DEVICE_CONFIG_PATH, ConfBuf, sizeof ConfBuf, &nFileLen))
+	{
+		ConfigParse (ConfBuf, nFileLen, &NewConfig, 0, 0);
+	}
+	else
+	{
+		ConfigSetDefaults (&NewConfig);
+	}
+
+	const char *pInvalidFields[nConfKeys + 3];	// + wifi_ssid, wifi_password, wifi_country
 	unsigned nInvalidFields = 0;
 
+	// Omitted keys keep their value; an empty value clears the key
+	// (ConfigApplyField). A too-long or undecodable value is invalid.
+	boolean bAnyConfField = FALSE;
 	for (unsigned i = 0; i < nConfKeys; i++)
 	{
 		char Value[CONFIG_PASSWORD_MAX + 1];	// large enough for every key above
-		if (   FormDataGet (pFormData, s_ConfKeys[i], Value, sizeof Value) == FormFound
-		    && !ConfigValidateField (s_ConfKeys[i], Value, &NewConfig))
+		TFormResult FR = FormDataGet (pFormData, s_ConfKeys[i], Value, sizeof Value);
+		if (FR == FormMissing)
+		{
+			continue;
+		}
+
+		bAnyConfField = TRUE;
+		if (FR != FormFound || !ConfigApplyField (s_ConfKeys[i], Value, &NewConfig))
 		{
 			pInvalidFields[nInvalidFields++] = s_ConfKeys[i];
 		}
 	}
 
+	// raspir-blaster.conf is only written if one of its keys was given,
+	// and then needs an mqtt_host (from the request or the card).
+	if (bAnyConfField && NewConfig.MQTTHost[0] == '\0')
+	{
+		bool bListed = false;
+		for (unsigned i = 0; i < nInvalidFields; i++)
+		{
+			bListed = bListed || strcmp (pInvalidFields[i], "mqtt_host") == 0;
+		}
+		if (!bListed)
+		{
+			pInvalidFields[nInvalidFields++] = "mqtt_host";
+		}
+	}
+
 	TWiFiConfig NewWiFi;
-	NewWiFi.SSID[0] = '\0';
-	NewWiFi.PSK[0] = '\0';
-	NewWiFi.Country[0] = '\0';
+	memset (&NewWiFi, 0, sizeof NewWiFi);
 	boolean bHaveWiFi = FALSE;
 
 	char SSID[CONFIGWRITER_WIFI_SSID_MAX + 1];
-	if (FormDataGet (pFormData, "wifi_ssid", SSID, sizeof SSID) == FormFound)
+	TFormResult SSIDResult = FormDataGet (pFormData, "wifi_ssid", SSID, sizeof SSID);
+	if (SSIDResult != FormMissing)
 	{
 		bHaveWiFi = TRUE;
-		strncpy (NewWiFi.SSID, SSID, sizeof NewWiFi.SSID - 1);
-		NewWiFi.SSID[sizeof NewWiFi.SSID - 1] = '\0';
-
-		char Password[CONFIGWRITER_WIFI_PSK_MAX + 1];
-		if (FormDataGet (pFormData, "wifi_password", Password, sizeof Password) == FormFound)
+		if (SSIDResult != FormFound || SSID[0] == '\0')
 		{
-			strncpy (NewWiFi.PSK, Password, sizeof NewWiFi.PSK - 1);
-			NewWiFi.PSK[sizeof NewWiFi.PSK - 1] = '\0';
+			pInvalidFields[nInvalidFields++] = "wifi_ssid";
 		}
+		else
+		{
+			strncpy (NewWiFi.SSID, SSID, sizeof NewWiFi.SSID - 1);
+		}
+
+		// The current Wi-Fi configuration, for keeping its password.
+		TWiFiStatus Current;
+		if (ReadSmallFile (WPA_CONFIG_PATH, WpaBuf, sizeof WpaBuf, &nFileLen))
+		{
+			WPAConfigRead (WpaBuf, nFileLen, &Current);
+		}
+		else
+		{
+			memset (&Current, 0, sizeof Current);
+		}
+
+		char WiFiPassword[CONFIGWRITER_WIFI_PSK_MAX + 1];
+		TFormResult PSKResult = FormDataGet (pFormData, "wifi_password", WiFiPassword,
+						     sizeof WiFiPassword);
+		if (PSKResult == FormFound)
+		{
+			// Given (empty means an open network).
+			strncpy (NewWiFi.PSK, WiFiPassword, sizeof NewWiFi.PSK - 1);
+		}
+		else if (PSKResult != FormMissing)
+		{
+			pInvalidFields[nInvalidFields++] = "wifi_password";
+		}
+		else if (   Current.bConfigured && Current.bPasswordSet
+			 && strcmp (Current.SSID, NewWiFi.SSID) == 0)
+		{
+			// Omitted, same network: keep the current password. A psk=
+			// line in a form we cannot carry over must be entered again.
+			if (Current.PSK[0] == '\0')
+			{
+				pInvalidFields[nInvalidFields++] = "wifi_password";
+			}
+			else
+			{
+				strncpy (NewWiFi.PSK, Current.PSK, sizeof NewWiFi.PSK - 1);
+			}
+		}
+		// else omitted for another network: open network.
 
 		char Country[CONFIGWRITER_WIFI_COUNTRY_MAX + 1];
 		if (   FormDataGet (pFormData, "wifi_country", Country, sizeof Country) != FormFound
@@ -562,6 +688,20 @@ THTTPStatus CApiServer::HandlePostConfig (const char *pFormData, u8 *pBuf, unsig
 			NewWiFi.Country[1] = Country[1];
 			NewWiFi.Country[2] = '\0';
 		}
+	}
+
+	// Render both files before writing either, so a value the writers
+	// refuse (e.g. '"' in the SSID) is a 400 that changes nothing.
+	if (nInvalidFields == 0 && bAnyConfField
+	    && ConfigWriteConf (NewConfig, ConfBuf, sizeof ConfBuf) != ConfigWriteOK)
+	{
+		return WriteError (pBuf, pLen, 400, "configuration cannot be written");
+	}
+	if (nInvalidFields == 0 && bHaveWiFi
+	    && ConfigWriteWPA (NewWiFi, WpaBuf, sizeof WpaBuf) != ConfigWriteOK)
+	{
+		pInvalidFields[nInvalidFields++] = "wifi_ssid";	// the SSID or the password
+		pInvalidFields[nInvalidFields++] = "wifi_password";
 	}
 
 	if (nInvalidFields > 0)
@@ -583,21 +723,14 @@ THTTPStatus CApiServer::HandlePostConfig (const char *pFormData, u8 *pBuf, unsig
 		return HTTPOK;
 	}
 
-	char ConfBuf[CONFIG_FILE_BUF_SIZE];
-	if (   ConfigWriteConf (NewConfig, ConfBuf, sizeof ConfBuf) != ConfigWriteOK
-	    || !WriteFileAtomic (DEVICE_CONFIG_PATH, ConfBuf, strlen (ConfBuf)))
+	if (bAnyConfField && !WriteFileAtomic (DEVICE_CONFIG_PATH, ConfBuf, strlen (ConfBuf)))
 	{
 		return WriteError (pBuf, pLen, 500, "cannot write raspir-blaster.conf");
 	}
 
-	if (bHaveWiFi)
+	if (bHaveWiFi && !WriteFileAtomic (WPA_CONFIG_PATH, WpaBuf, strlen (WpaBuf)))
 	{
-		char WpaBuf[CONFIG_FILE_BUF_SIZE];
-		if (   ConfigWriteWPA (NewWiFi, WpaBuf, sizeof WpaBuf) != ConfigWriteOK
-		    || !WriteFileAtomic (WPA_CONFIG_PATH, WpaBuf, strlen (WpaBuf)))
-		{
-			return WriteError (pBuf, pLen, 500, "cannot write wpa_supplicant.conf");
-		}
+		return WriteError (pBuf, pLen, 500, "cannot write wpa_supplicant.conf");
 	}
 
 	CLogger::Get ()->Write (FromApi, LogNotice, "Configuration saved via POST /api/config");

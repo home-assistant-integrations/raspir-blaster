@@ -35,6 +35,10 @@ struct TWiFiStatus
 	bool bPasswordSet;	// the network block has a "psk=" line (not key_mgmt=NONE)
 	char SSID[CONFIGWRITER_WIFI_SSID_MAX + 1];
 	char Country[CONFIGWRITER_WIFI_COUNTRY_MAX + 1];
+	// The passphrase (psk="...") or raw 64-hex key (psk=<hex>), for
+	// POST /api/config to keep the current password. Never sent to a
+	// client. Empty if not set, or set in a form that cannot be kept.
+	char PSK[CONFIGWRITER_WIFI_PSK_MAX + 1];
 };
 
 void WPAConfigRead (const char *pText, size_t nLength, TWiFiStatus *pStatus);

@@ -21,6 +21,7 @@ make WATCHDOG_TEST=1    # test images whose main loop hangs after 30 s (watchdog
 make DIAG_SDLOG=1       # diagnostic images that also append the log to SD:/raspir-diag.log (no UART/USB needed)
 make VERSION=2026.11.0  # firmware version; default: VERSION file (release branches only), else "dev"
 scripts/package-release.sh <version>   # release zips + SHA256SUMS.txt after `make VERSION=<version> sdcard`
+python3 -I scripts/web-mock.py [--mode setup]   # mock API on :8080 for developing src/web/index.html
 ```
 
 `make test` also runs the shell tests in `tests/scripts/` (version calculation, changelog).
@@ -60,6 +61,7 @@ There is no single-test filter: `make test` runs every `TEST (...)` in `tests/*.
 
 - `src/core/` — hardware-independent logic, compiled both by the host tests and into the firmware: config parser, JSON tokenizer, IR message codec, frame assembler, carrier calculator, backoff, discovery builder, TX queue, plus (`add-web-update`) SHA-256, release manifest parsing, DEFLATE/ZIP reading, a JSON writer, hostname/config-file/WPA-config writers and readers, a minimal DHCP server (raw UDP payload in/out) and a constant-time string compare. It may only include `<stdint.h>`/`<stddef.h>` (no libc, no libc++, no Circle headers); the host build enforces this with `-nostdinc++`, and `coreheaders.cpp` includes every header in both builds. Put new testable logic here.
 - `src/fw/` — Circle-dependent code: `CKernel` (devices, main loop), `CIRReceiver` (GPIO23 ISR), `CIRTransmitter` (PWM on GPIO18), `CIRMqttClient`, `CApiServer` (HTTP API, `CHTTPDaemon` subclass), `CFirmwareUpdater` (validates/installs an uploaded release zip), `CDHCPServerTask` (UDP port 67 wrapper around `src/core/dhcpserver`, setup mode only). The fw `Makefile` compiles all `src/core/*.cpp` via `vpath`; add new fw files to `FW_OBJS`. SoC differences are handled with `#if RASPPI ...` in `src/fw` only; `src/core` gets them as parameters (e.g. the oscillator frequency for `IRCarrierCompute`).
+- `src/web/index.html` — the device's web page (`add-web-ui`): one file with inline CSS/JS, no external resources, design D9 of that change. `scripts/embed-web.sh` strips indentation, blank lines, HTML comments and whole-line `//` comments, enforces the 40 KB budget and the "nothing from another host" rule, and writes `build/generated/webpage.h` (the `web-header` make step; it deletes dependent objects on change, like `version-header`). `CApiServer` serves it at `/` from a 48 KB per-worker content buffer, because `CHTTPDaemon` sends the whole body in one `Send()`. Never insert device data with `innerHTML`.
 - `tests/` — tiny self-made test framework (`test.h`: `TEST`, `CHECK`, `CHECK_EQ`, `CHECK_STR`).
 
 Runtime model (single core, cooperative `CScheduler`):

@@ -207,12 +207,27 @@ Pi 4 B (see [Reading the log over USB](#reading-the-log-over-usb)), or with a
 serial adapter on UART0 on every board.
 
 **Setup mode.** Instead of editing the two files by hand, boards with a
-Wi-Fi chip can be configured over the air: boot the card with
+Wi-Fi chip can be configured from a phone: boot the card with
 `raspir-blaster.conf.example` left unrenamed (or missing), and the device
-opens an open Wi-Fi access point and a configuration API for 30 minutes —
-see [Setup mode](docs/api.md#setup-mode) in the API docs. A CM4 without
+opens an open Wi-Fi access point `raspir-blaster-<xxxx>` for 30 minutes.
+Join it, open `http://192.168.4.1/`, enter the broker and your Wi-Fi network
+on the [web page](#web-page) and choose **Restart now**. Details are in
+[Setup mode](docs/api.md#setup-mode) in the API docs. A CM4 without
 wireless has no setup mode and stays in the slow-blink state until
 `raspir-blaster.conf` is added by hand.
+
+### Web page
+
+Every device serves a web page for its status, its settings and firmware
+updates: open `http://<device_id>.local/` (or its IP address), or click
+**Visit** on the device page in Home Assistant. It works on phones and in
+setup mode, and loads nothing from the internet.
+
+In normal mode, changing settings, restarting and updating need the
+device password, `ota_password` in `raspir-blaster.conf`. The page asks for
+it once and forgets it when you close or reload the page. Without an
+`ota_password`, the page shows the status only. The page and the password
+travel over plain HTTP, so use it in your home network only.
 
 ### Compute Module 4 with eMMC
 
@@ -228,11 +243,16 @@ A CM4 with eMMC boots from its eMMC instead of an SD card:
 
 ### Updating
 
-**Over the API** (needs `ota_password` set in `raspir-blaster.conf`): upload
-the release zip for your board directly to the running device — see
+**From the web page** (needs `ota_password` set in `raspir-blaster.conf`):
+open the [web page](#web-page), choose **Firmware**, select the release zip
+for your board and choose **Upload firmware**. The device validates the zip,
+installs the new kernel image and reboots on its own, keeping the previous
+image as `<image>.bak` on the card. The page shows the new version once the
+device is back.
+
+**Over the API**, for scripts: the same upload with `curl`, see
 [`docs/api.md`](docs/api.md) for the full `POST /api/update` request and
-response. The device validates the zip, installs the new kernel image and
-reboots on its own, keeping the previous image as `<image>.bak` on the card.
+response.
 
 ```sh
 curl --form-string password=<ota_password> -F file=@raspir-blaster-<version>-sdcard.zip \
@@ -394,17 +414,17 @@ One `key=value` per line, `#` starts a comment.
 | `device_id`       | no       | `pi-zero-ir`      | 1–31 chars of `a-z`, `0-9`, `-`             |
 | `topic_base`      | no       | `home/ir_blaster` | 1–63 chars, no `+`, `#` or trailing `/`     |
 | `ir_frame_gap_ms` | no       | `15`              | 5–60                                        |
-| `ota_password`    | no       | unset (updates disabled) | 8–63 chars                           |
+| `ota_password`    | no       | unset (web page shows status only) | 8–63 chars                 |
 
 `device_id` is the MQTT client ID, the DHCP host name, the mDNS name and the
 Home Assistant device identifier — used as-is everywhere, which is why it
 may not contain `_` (not a valid host name character). Give every blaster
 on the same broker its own `device_id` and `topic_base`.
 
-`ota_password` enables the firmware update API (see
+`ota_password` is the device password: it enables settings, restarts and
+firmware updates from the [web page](#web-page) and the API (see
 [Updating](#updating) and [`docs/api.md`](docs/api.md)); without it,
-`POST /api/update`, `POST /api/update/confirm` and `POST /api/restart`
-are refused. It is never shown in logs or API responses, only whether it
+those requests are refused and the page shows the status only. It is never shown in logs or API responses, only whether it
 is set.
 
 `ir_frame_gap_ms` is the silence that ends a received frame. Increase it if
@@ -511,6 +531,10 @@ For 36 kHz (RC5/RC6) or 40 kHz (Sony) devices, set `freq` accordingly.
 - Technical design: [docs/dev/raspir-blaster-home-assistant.md](docs/dev/raspir-blaster-home-assistant.md)
 - Coding guidelines: [docs/dev/development-guidelines.md](docs/dev/development-guidelines.md)
 - Specifications and changes: [openspec/](openspec/)
+- Web page: [src/web/index.html](src/web/index.html), embedded into the
+  firmware at build time. To work on it without hardware, run
+  `python3 -I scripts/web-mock.py` (add `--mode setup` for setup mode) and
+  open `http://127.0.0.1:8080/`.
 
 ## Case
 

@@ -21,7 +21,10 @@
 #include "irmqttclient.h"
 #include "version.h"
 #include <circle/logger.h>
+#include <circle/net/ipaddress.h>
 #include <circle/net/mqtt.h>
+#include <circle/net/netconfig.h>
+#include <circle/string.h>
 #include <circle/timer.h>
 #include <circle/util.h>
 
@@ -145,9 +148,18 @@ void CIRMqttClient::OnConnect (boolean bSessionPresent)
 	PublishText (m_TopicStatus, STATUS_ONLINE, TRUE);
 	Subscribe (m_TopicSend, MQTT_QOS1);
 
+	// Link from the Home Assistant device page to the web page. The IP
+	// address, not <device_id>.local: Home Assistant often cannot resolve
+	// mDNS names. Discovery is republished on every connect, so a new
+	// address is picked up.
+	CString IPString;
+	m_pNetSubSystem->GetConfig ()->GetIPAddress ()->Format (&IPString);
+	CString ConfigurationURL;
+	ConfigurationURL.Format ("http://%s/", (const char *) IPString);
+
 	char Payload[DISCOVERY_PAYLOAD_MAX];
 	if (DiscoveryBuildPayload (m_pConfig->DeviceID, m_pConfig->TopicBase, m_pModel,
-				   RASPIR_FIRMWARE_VERSION, Payload, sizeof Payload) > 0)
+				   RASPIR_FIRMWARE_VERSION, ConfigurationURL, Payload, sizeof Payload) > 0)
 	{
 		PublishText (m_TopicDiscovery, Payload, TRUE);
 	}
@@ -158,7 +170,7 @@ void CIRMqttClient::OnConnect (boolean bSessionPresent)
 
 	// Publish() copies the payload into its own packet, so the buffer can be reused.
 	if (DiscoveryBuildEventPayload (m_pConfig->DeviceID, m_pConfig->TopicBase, m_pModel,
-					RASPIR_FIRMWARE_VERSION, Payload, sizeof Payload) > 0)
+					RASPIR_FIRMWARE_VERSION, ConfigurationURL, Payload, sizeof Payload) > 0)
 	{
 		PublishText (m_TopicDiscoveryEvent, Payload, TRUE);
 	}

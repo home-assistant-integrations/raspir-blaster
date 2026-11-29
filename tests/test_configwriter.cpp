@@ -321,3 +321,19 @@ TEST (OTAPasswordDumpNotSet)
 	std::string s (buf);
 	CHECK (s.find ("ota_password=(not set)") != std::string::npos);
 }
+
+TEST (ConfigWriteWPARejects64CharPassphrase)
+{
+	// 64 characters that are not all hex: neither a passphrase (max 63)
+	// nor a raw key.
+	TWiFiConfig w;
+	std::strncpy (w.SSID, "Home", sizeof w.SSID - 1);
+	w.SSID[sizeof w.SSID - 1] = '\0';
+	std::strncpy (w.PSK, "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+		      sizeof w.PSK - 1);
+	w.PSK[sizeof w.PSK - 1] = '\0';
+	w.Country[0] = 'D'; w.Country[1] = 'E'; w.Country[2] = '\0';
+
+	char Buf[512];
+	CHECK_EQ (ConfigWriteWPA (w, Buf, sizeof Buf), ConfigWriteInvalidField);
+}

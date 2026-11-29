@@ -17,6 +17,19 @@ the [README](README.md#releases).
   screenshots is in `docs/train-ir-remote.md`.
 - The case now has a bottom lid (`case/Bottom Lid.stl`), and the README
   links all STL files of the case.
+- A web page on the device for its status, all settings (Home Assistant
+  connection, Wi-Fi, device name, device password) and firmware updates:
+  open `http://<device_id>.local/`, or `http://192.168.4.1/` in setup mode.
+  Changes in normal mode need the device password (`ota_password`).
+- The device page in Home Assistant links to the web page ("Visit"), and
+  the Bonjour announcement points browsers to it.
+
+### Changed
+
+- `POST /api/config` changes only the fields a request contains: an
+  omitted field keeps its value, an empty one removes the key. Before, every
+  omitted field fell back to its default. When the Wi-Fi network stays the
+  same, its password is kept unless a new one is given.
 
 ### Security
 

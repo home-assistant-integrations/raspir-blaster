@@ -54,8 +54,10 @@ $(error invalid VERSION '$(VERSION)': only 0-9 A-Z a-z . _ - are allowed)
 endif
 
 VERSION_HEADER := build/generated/firmware_version.h
+WEB_PAGE       := src/web/index.html
+WEB_HEADER     := build/generated/webpage.h
 
-.PHONY: all bootstrap firmware version-header sdcard test firmware-checksums clean distclean
+.PHONY: all bootstrap firmware version-header web-header sdcard test firmware-checksums clean distclean
 
 all: firmware
 
@@ -83,7 +85,21 @@ version-header:
 	@# build would go unnoticed. Deleting the dependent objects and the linked
 	@# images makes the rebuild independent of timestamps.
 
-firmware: bootstrap version-header
+# The web page as a C header. scripts/embed-web.sh checks the size budget and
+# that the page loads nothing from another host, and prints "changed" when it
+# rewrote the header; then the dependent objects are deleted, for the same
+# timestamp reason as in version-header.
+web-header:
+	@result="$$(./scripts/embed-web.sh $(WEB_PAGE) $(WEB_HEADER))" || exit 1; \
+	if [ "$$result" = changed ]; then \
+		echo "[firmware] web page changed"; \
+		for dep in $$(grep -l webpage.h build/obj/*/*.d 2>/dev/null); do \
+			rm -f "$${dep%.d}.o"; \
+		done; \
+		rm -f build/obj/*/kernel*.img build/obj/*/kernel*.elf; \
+	fi
+
+firmware: bootstrap version-header web-header
 	@set -e; for target in $(TARGETS); do \
 		echo "[firmware] building $$target"; \
 		mkdir -p build/obj/$$target build/images/$$target; \
