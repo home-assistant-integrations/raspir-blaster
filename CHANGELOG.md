@@ -31,6 +31,15 @@ the [README](README.md#releases).
   omitted field fell back to its default. When the Wi-Fi network stays the
   same, its password is kept unless a new one is given.
 
+### Fixed
+
+- In normal mode the HTTP API refused every connection ("connection
+  refused"), so firmware updates and configuration over the network did not
+  work since the API was added in 2026.11.3: the API server was started
+  before the network had an IP address. It now starts once the network is
+  up. Devices on 2026.11.3 to 2026.11.5 have to be updated once by copying
+  the new firmware to the SD card.
+
 ### Security
 
 - `GET /api/config` no longer takes the password in the URL, where it could
