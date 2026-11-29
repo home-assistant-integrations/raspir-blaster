@@ -82,4 +82,11 @@ void ConfigDump (const TConfig &Config, char *pBuffer, size_t nSize);
 /// refused (not partially applied) if any field is invalid.
 bool ConfigValidateField (const char *pKey, const char *pValue, TConfig *pConfig);
 
+/// One field of a POST /api/config merge into an existing configuration:
+/// an empty (or blank) value removes the key so its default applies
+/// (mqtt_host, which has no default, is then invalid); any other value is
+/// applied with ConfigValidateField(). Returns false (and leaves *pConfig
+/// untouched) for an invalid value or an unknown key.
+bool ConfigApplyField (const char *pKey, const char *pValue, TConfig *pConfig);
+
 #endif

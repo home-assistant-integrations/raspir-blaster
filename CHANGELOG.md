@@ -17,6 +17,35 @@ the [README](README.md#releases).
   screenshots is in `docs/train-ir-remote.md`.
 - The case now has a bottom lid (`case/Bottom Lid.stl`), and the README
   links all STL files of the case.
+- A web page on the device for its status, all settings (Home Assistant
+  connection, Wi-Fi, device name, device password) and firmware updates:
+  open `http://<device_id>.local/`, or `http://192.168.4.1/` in setup mode.
+  Changes in normal mode need the device password (`ota_password`).
+- The device page in Home Assistant links to the web page ("Visit"), and
+  the Bonjour announcement points browsers to it.
+
+### Changed
+
+- `POST /api/config` changes only the fields a request contains: an
+  omitted field keeps its value, an empty one removes the key. Before, every
+  omitted field fell back to its default. When the Wi-Fi network stays the
+  same, its password is kept unless a new one is given.
+
+### Fixed
+
+- In normal mode the HTTP API refused every connection ("connection
+  refused"), so firmware updates and configuration over the network did not
+  work since the API was added in 2026.11.3: the API server was started
+  before the network had an IP address. It now starts once the network is
+  up. Devices on 2026.11.3 to 2026.11.5 have to be updated once by copying
+  the new firmware to the SD card.
+- Saving Wi-Fi settings through the API (setup mode since 2026.11.3) wrote
+  a `wpa_supplicant.conf` that the firmware cannot use: with
+  `ctrl_interface` and `update_config` lines and without `proto` and
+  `key_mgmt`, a Zero W restarted every few seconds after the next boot. The
+  file is now written in the format of `wpa_supplicant.conf.example`. A card
+  with such a file is fixed by removing the first two lines and adding
+  `proto=WPA2` and `key_mgmt=WPA-PSK` to the `network` block.
 
 ### Security
 

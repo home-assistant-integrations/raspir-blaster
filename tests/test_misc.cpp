@@ -134,7 +134,7 @@ TEST (DiscoveryPayloadContainsSpecifiedFields)
 {
 	char Buffer[DISCOVERY_PAYLOAD_MAX];
 	size_t nLength = DiscoveryBuildPayload ("pi_zero_ir", "home/ir_blaster",
-						"Raspberry Pi Zero W (Circle bare-metal)", "0.1.0",
+						"Raspberry Pi Zero W (Circle bare-metal)", "0.1.0", "http://192.168.1.42/",
 						Buffer, sizeof Buffer);
 
 	CHECK (nLength > 0);
@@ -150,14 +150,15 @@ TEST (DiscoveryPayloadContainsSpecifiedFields)
 		"\"device\":{\"identifiers\":[\"pi_zero_ir\"],"
 		"\"name\":\"raspir-blaster (pi_zero_ir)\","
 		"\"model\":\"Raspberry Pi Zero W (Circle bare-metal)\","
-		"\"manufacturer\":\"DIY\",\"sw_version\":\"0.1.0\"}}");
+		"\"manufacturer\":\"DIY\",\"sw_version\":\"0.1.0\","
+		   "\"configuration_url\":\"http://192.168.1.42/\"}}");
 }
 
 TEST (DiscoveryPayloadIsValidJSONWithEscapedTopicBase)
 {
 	char Buffer[DISCOVERY_PAYLOAD_MAX];
 	size_t nLength = DiscoveryBuildPayload ("bedroom_ir", "a\"b\\c", "Compute Module 4 (Circle bare-metal)",
-						"1.2.3", Buffer, sizeof Buffer);
+						"1.2.3", "http://192.168.1.42/", Buffer, sizeof Buffer);
 	CHECK (nLength > 0);
 	CHECK (std::strstr (Buffer, "\"state_topic\":\"a\\\"b\\\\c/received\"") != nullptr);
 
@@ -181,7 +182,7 @@ TEST (DiscoveryModelReflectsBoard)
 {
 	char Buffer[DISCOVERY_PAYLOAD_MAX];
 	CHECK (DiscoveryBuildPayload ("pi_zero_ir", "home/ir_blaster",
-				      "Raspberry Pi 3 Model B+ (Circle bare-metal)", "0.1.0",
+				      "Raspberry Pi 3 Model B+ (Circle bare-metal)", "0.1.0", "http://192.168.1.42/",
 				      Buffer, sizeof Buffer) > 0);
 	CHECK (std::strstr (Buffer, "\"model\":\"Raspberry Pi 3 Model B+ (Circle bare-metal)\"")
 	       != nullptr);
@@ -191,8 +192,8 @@ TEST (DiscoveryDiffersPerDevice)
 {
 	char Living[DISCOVERY_PAYLOAD_MAX];
 	char Bedroom[DISCOVERY_PAYLOAD_MAX];
-	DiscoveryBuildPayload ("living_ir", "home/living", "M", "0.1.0", Living, sizeof Living);
-	DiscoveryBuildPayload ("bedroom_ir", "home/bedroom", "M", "0.1.0", Bedroom, sizeof Bedroom);
+	DiscoveryBuildPayload ("living_ir", "home/living", "M", "0.1.0", "http://192.168.1.42/", Living, sizeof Living);
+	DiscoveryBuildPayload ("bedroom_ir", "home/bedroom", "M", "0.1.0", "http://192.168.1.42/", Bedroom, sizeof Bedroom);
 
 	CHECK (std::strstr (Living, "\"unique_id\":\"living_ir_received\"") != nullptr);
 	CHECK (std::strstr (Bedroom, "\"unique_id\":\"bedroom_ir_received\"") != nullptr);
@@ -212,7 +213,7 @@ TEST (DiscoveryEventPayloadContainsSpecifiedFields)
 {
 	char Buffer[DISCOVERY_PAYLOAD_MAX];
 	size_t nLength = DiscoveryBuildEventPayload ("pi_zero_ir", "home/ir_blaster",
-						     "Raspberry Pi Zero W (Circle bare-metal)", "0.1.0",
+						     "Raspberry Pi Zero W (Circle bare-metal)", "0.1.0", "http://192.168.1.42/",
 						     Buffer, sizeof Buffer);
 
 	CHECK (nLength > 0);
@@ -230,7 +231,8 @@ TEST (DiscoveryEventPayloadContainsSpecifiedFields)
 		"\"device\":{\"identifiers\":[\"pi_zero_ir\"],"
 		"\"name\":\"raspir-blaster (pi_zero_ir)\","
 		"\"model\":\"Raspberry Pi Zero W (Circle bare-metal)\","
-		"\"manufacturer\":\"DIY\",\"sw_version\":\"0.1.0\"}}");
+		"\"manufacturer\":\"DIY\",\"sw_version\":\"0.1.0\","
+		   "\"configuration_url\":\"http://192.168.1.42/\"}}");
 }
 
 TEST (DiscoveryWorstCaseFitsBuffer)
@@ -240,7 +242,7 @@ TEST (DiscoveryWorstCaseFitsBuffer)
 	CHECK (DiscoveryBuildPayload ("abcdefghijklmnopqrstuvwxyz01234",
 				      "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
 				      "Raspberry Pi 3 Model B+ (Circle bare-metal)",
-				      "999.999.999", Buffer, sizeof Buffer) > 0);
+				      "999.999.999", "http://192.168.1.42/", Buffer, sizeof Buffer) > 0);
 }
 
 namespace
@@ -268,7 +270,7 @@ TEST (DiscoveryEventPayloadIsValidJSONWithEscapedTopicBase)
 {
 	char Buffer[DISCOVERY_PAYLOAD_MAX];
 	size_t nLength = DiscoveryBuildEventPayload ("bedroom_ir", "a\"b\\c",
-						     "Compute Module 4 (Circle bare-metal)", "1.2.3",
+						     "Compute Module 4 (Circle bare-metal)", "1.2.3", "http://192.168.1.42/",
 						     Buffer, sizeof Buffer);
 	CHECK (nLength > 0);
 	CHECK (std::strstr (Buffer, "\"state_topic\":\"a\\\"b\\\\c/received\"") != nullptr);
@@ -293,14 +295,14 @@ TEST (DiscoveryEventPayloadFitsWorstCase)
 	const char *pVersion = "2026.12.10-dirty";
 
 	char Buffer[DISCOVERY_PAYLOAD_MAX];
-	size_t nLength = DiscoveryBuildEventPayload (DeviceID, TopicBase, pModel, pVersion,
+	size_t nLength = DiscoveryBuildEventPayload (DeviceID, TopicBase, pModel, pVersion, "http://255.255.255.255/",
 						     Buffer, sizeof Buffer);
 	CHECK (nLength > 0);
 	CHECK (nLength < DISCOVERY_PAYLOAD_MAX);
 	CHECK (IsWellFormedJSON (Buffer, nLength));
 
 	// The sensor payload must fit the same worst case.
-	nLength = DiscoveryBuildPayload (DeviceID, TopicBase, pModel, pVersion, Buffer, sizeof Buffer);
+	nLength = DiscoveryBuildPayload (DeviceID, TopicBase, pModel, pVersion, "http://255.255.255.255/", Buffer, sizeof Buffer);
 	CHECK (nLength > 0);
 	CHECK (IsWellFormedJSON (Buffer, nLength));
 }
@@ -308,7 +310,7 @@ TEST (DiscoveryEventPayloadFitsWorstCase)
 TEST (DiscoveryEventPayloadReportsOverflow)
 {
 	char Buffer[64];
-	CHECK_EQ (DiscoveryBuildEventPayload ("pi_zero_ir", "home/ir_blaster", "M", "0.1.0",
+	CHECK_EQ (DiscoveryBuildEventPayload ("pi_zero_ir", "home/ir_blaster", "M", "0.1.0", "http://255.255.255.255/",
 					      Buffer, sizeof Buffer), 0u);
 	CHECK_STR (Buffer, "");
 }
@@ -318,9 +320,9 @@ TEST (DiscoveryDeviceObjectIsIdenticalInBothPayloads)
 	char Sensor[DISCOVERY_PAYLOAD_MAX];
 	char Event[DISCOVERY_PAYLOAD_MAX];
 	CHECK (DiscoveryBuildPayload ("living_ir", "home/living", "Raspberry Pi 4 Model B (Circle bare-metal)",
-				      "2026.11.3", Sensor, sizeof Sensor) > 0);
+				      "2026.11.3", "http://255.255.255.255/", Sensor, sizeof Sensor) > 0);
 	CHECK (DiscoveryBuildEventPayload ("living_ir", "home/living", "Raspberry Pi 4 Model B (Circle bare-metal)",
-					   "2026.11.3", Event, sizeof Event) > 0);
+					   "2026.11.3", "http://255.255.255.255/", Event, sizeof Event) > 0);
 
 	// Everything from "availability_topic" on (availability, icon, device) is shared.
 	const char *pSensorTail = std::strstr (Sensor, "\"availability_topic\"");
@@ -335,11 +337,30 @@ TEST (DiscoveryEventDiffersPerDevice)
 {
 	char Living[DISCOVERY_PAYLOAD_MAX];
 	char Bedroom[DISCOVERY_PAYLOAD_MAX];
-	DiscoveryBuildEventPayload ("living_ir", "home/living", "M", "0.1.0", Living, sizeof Living);
-	DiscoveryBuildEventPayload ("bedroom_ir", "home/bedroom", "M", "0.1.0", Bedroom, sizeof Bedroom);
+	DiscoveryBuildEventPayload ("living_ir", "home/living", "M", "0.1.0", "http://255.255.255.255/", Living, sizeof Living);
+	DiscoveryBuildEventPayload ("bedroom_ir", "home/bedroom", "M", "0.1.0", "http://255.255.255.255/", Bedroom, sizeof Bedroom);
 
 	CHECK (std::strstr (Living, "\"unique_id\":\"living_ir_ir_event\"") != nullptr);
 	CHECK (std::strstr (Living, "\"state_topic\":\"home/living/received\"") != nullptr);
 	CHECK (std::strstr (Bedroom, "\"unique_id\":\"bedroom_ir_ir_event\"") != nullptr);
 	CHECK (std::strstr (Bedroom, "\"state_topic\":\"home/bedroom/received\"") != nullptr);
+}
+
+TEST (DiscoveryPayloadsLinkToWebPage)
+{
+	char Sensor[DISCOVERY_PAYLOAD_MAX];
+	char Event[DISCOVERY_PAYLOAD_MAX];
+	CHECK (DiscoveryBuildPayload ("pi-zero-ir", "home/ir_blaster", "M", "2026.12.0",
+				      "http://192.168.1.42/", Sensor, sizeof Sensor) > 0);
+	CHECK (DiscoveryBuildEventPayload ("pi-zero-ir", "home/ir_blaster", "M", "2026.12.0",
+					   "http://192.168.1.42/", Event, sizeof Event) > 0);
+
+	CHECK (std::strstr (Sensor, "\"configuration_url\":\"http://192.168.1.42/\"") != nullptr);
+
+	// The device object is identical in both configurations.
+	const char *pSensorDevice = std::strstr (Sensor, "\"device\":");
+	const char *pEventDevice = std::strstr (Event, "\"device\":");
+	CHECK (pSensorDevice != nullptr && pEventDevice != nullptr);
+	CHECK_STR (pSensorDevice, pEventDevice);
+	CHECK (std::strstr (pSensorDevice, "configuration_url") != nullptr);
 }

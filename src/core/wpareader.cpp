@@ -106,6 +106,32 @@ namespace
 
 		return true;
 	}
+
+	// psk=<64 hex digits> (unquoted raw key) into pDest (size
+	// CONFIGWRITER_WIFI_PSK_MAX + 1); leaves pDest empty otherwise.
+	void ExtractRawKey (TSlice s, char *pDest)
+	{
+		TSlice Value = { s.p + 4, s.n - 4 };	// after "psk="
+		if (Value.n != CONFIGWRITER_WIFI_PSK_HEX_LEN)
+		{
+			return;
+		}
+
+		char Key[CONFIGWRITER_WIFI_PSK_HEX_LEN + 1];
+		for (size_t i = 0; i < Value.n; i++)
+		{
+			Key[i] = Value.p[i];
+		}
+		Key[Value.n] = '\0';
+
+		if (ConfigPSKIsRawKey (Key))
+		{
+			for (size_t i = 0; i <= Value.n; i++)
+			{
+				pDest[i] = Key[i];
+			}
+		}
+	}
 }
 
 void WPAConfigRead (const char *pText, size_t nLength, TWiFiStatus *pStatus)
@@ -114,6 +140,7 @@ void WPAConfigRead (const char *pText, size_t nLength, TWiFiStatus *pStatus)
 	pStatus->bPasswordSet = false;
 	pStatus->SSID[0] = '\0';
 	pStatus->Country[0] = '\0';
+	pStatus->PSK[0] = '\0';
 
 	bool bInNetworkBlock = false;
 
@@ -155,6 +182,10 @@ void WPAConfigRead (const char *pText, size_t nLength, TWiFiStatus *pStatus)
 			else if (SliceStartsWith (Line, "psk="))
 			{
 				pStatus->bPasswordSet = true;
+				if (!ExtractQuoted (Line, "psk=", pStatus->PSK, sizeof pStatus->PSK))
+				{
+					ExtractRawKey (Line, pStatus->PSK);
+				}
 			}
 			continue;
 		}

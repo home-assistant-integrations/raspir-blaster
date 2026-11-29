@@ -2,8 +2,9 @@
 
 `raspir-blaster` serves an HTTP API on TCP port 80 under `/api/`, once its
 network is up (normal mode) or its setup access point is open (setup mode).
-There is no web page: every response is a JSON object with
-`Content-Type: application/json`.
+Every API response is a JSON object with `Content-Type: application/json`.
+The device also serves a web page at `/` (and `/index.html`) that uses this
+API; see the README's "Web page" section.
 
 This document is for anyone writing a client against the API (a setup app, a
 script, `curl`). The requirements it describes are authoritative in
@@ -24,7 +25,8 @@ change is unreleased); this page is the developer-facing summary.
     below (e.g. `"installed"`, `"saved"`, `"restarting"`).
   - Failure: `"result":"error"`, with a `"status"` field carrying the
     *logical* HTTP status the request would have had (400, 403, 404 or 409)
-    and a `"message"` describing the problem.
+    and a `"message"` describing the problem. Every path other than `/`,
+    `/index.html` and the endpoints below is answered with `"status":404`.
   - **One exception:** a `POST /api/update` body over 8 MB is rejected by
     Circle's HTTP library before the firmware's own code runs, so that one
     response is a real HTTP 413 with an HTML body, not JSON. Treat any
@@ -234,6 +236,11 @@ curl http://192.168.4.1/api/config
 }
 ```
 
+The values are those in the files on the card, i.e. what applies after
+the next restart, so a read right after `POST /api/config` already shows the
+saved values. Without a `raspir-blaster.conf` on the card, the configuration
+the device runs with is returned.
+
 Credentials are never returned, only whether they are set
 (`..._set` fields); `mqtt_user` and `mqtt_password` are included by value
 only when applicable (`mqtt_user` if `mqtt_user_set`).
@@ -251,10 +258,30 @@ mode, a `password` field equal to `ota_password` is required.
 | `wifi_password` | no | omit for an open network |
 | `wifi_country` | if `wifi_ssid` is given | two letters |
 
-Writes `raspir-blaster.conf` and, if `wifi_ssid` is given,
-`wpa_supplicant.conf`. The new configuration takes effect only after
-`POST /api/restart`. Any field not given keeps its default (this always
-starts from "no configuration" — it does not merge with the current one).
+Changes only what the request contains, starting from the
+`raspir-blaster.conf` currently on the card (or the defaults, if there is
+none):
+
+- a field you **omit** keeps its current value,
+- a field with a **value** is set to it,
+- a field you send **empty** (`mqtt_password=`) removes the key, so its
+  default applies. `mqtt_host` has no default, so an empty one is invalid.
+
+`raspir-blaster.conf` is written only if at least one of its keys is given,
+and then needs an `mqtt_host` (from the request or the card).
+`wpa_supplicant.conf` is written only if `wifi_ssid` is given:
+
+| `wifi_password` | Result |
+| --- | --- |
+| a value | WPA2 with that password (8–63 characters, or a 64-hex-digit raw key) |
+| empty | open network |
+| omitted, `wifi_ssid` is the configured network | the current password is kept |
+| omitted, another network | open network |
+
+Both files are written via a temporary file and rename, and only after every
+field has been checked, so a refused request changes nothing. Two saves
+before a restart add up. The new configuration takes effect only after
+`POST /api/restart`.
 
 ```sh
 curl --form-string mqtt_host=192.168.1.10 \
@@ -298,6 +325,9 @@ power-cycle the device to try again.
 
 ### Typical setup flow for an app
 
+The web page at `http://192.168.4.1/` does all of this; an app or script
+can do the same with the API:
+
 1. Connect the phone/laptop to the Wi-Fi network `raspir-blaster-<xxxx>`
    (there is no internet on this network while connected).
 2. `GET /api/status` to confirm `"mode":"setup"`.
@@ -310,7 +340,7 @@ power-cycle the device to try again.
 
 The device publishes an `_http._tcp` service via mDNS/Bonjour (both modes),
 named `raspir-blaster (<device_id>)`, with TXT records `version`, `board`,
-`mode` and `api=/api/`. It also answers `<device_id>.local` (`device_id` is
+`mode`, `api=/api/` and `path=/` (the web page). It also answers `<device_id>.local` (`device_id` is
 used as-is: it may only contain characters already valid in a host name),
 e.g.:
 

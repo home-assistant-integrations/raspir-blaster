@@ -477,3 +477,52 @@ bool ConfigValidateField (const char *pKey, const char *pValue, TConfig *pConfig
 
 	return false;	// unknown key
 }
+
+bool ConfigApplyField (const char *pKey, const char *pValue, TConfig *pConfig)
+{
+	TSlice Value = Trim ({ pValue, CoreStrLen (pValue) });
+	if (Value.n > 0)
+	{
+		return ConfigValidateField (pKey, pValue, pConfig);
+	}
+
+	TSlice Key = { pKey, CoreStrLen (pKey) };
+
+	if (CoreStrEqualN (Key.p, Key.n, "mqtt_port"))
+	{
+		pConfig->nMQTTPort = CONFIG_DEFAULT_PORT;
+	}
+	else if (CoreStrEqualN (Key.p, Key.n, "mqtt_user"))
+	{
+		pConfig->bHasUser = false;
+		pConfig->MQTTUser[0] = '\0';
+	}
+	else if (CoreStrEqualN (Key.p, Key.n, "mqtt_password"))
+	{
+		pConfig->bHasPassword = false;
+		pConfig->MQTTPassword[0] = '\0';
+	}
+	else if (CoreStrEqualN (Key.p, Key.n, "device_id"))
+	{
+		CopyCString (CONFIG_DEFAULT_DEVICE_ID, pConfig->DeviceID);
+	}
+	else if (CoreStrEqualN (Key.p, Key.n, "topic_base"))
+	{
+		CopyCString (CONFIG_DEFAULT_TOPIC_BASE, pConfig->TopicBase);
+	}
+	else if (CoreStrEqualN (Key.p, Key.n, "ir_frame_gap_ms"))
+	{
+		pConfig->nIRFrameGapMs = CONFIG_DEFAULT_GAP_MS;
+	}
+	else if (CoreStrEqualN (Key.p, Key.n, "ota_password"))
+	{
+		pConfig->bHasOTAPassword = false;
+		pConfig->OTAPassword[0] = '\0';
+	}
+	else
+	{
+		return false;	// mqtt_host (required, no default) or unknown key
+	}
+
+	return true;
+}

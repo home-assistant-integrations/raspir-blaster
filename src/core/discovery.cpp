@@ -53,7 +53,8 @@ namespace
 	/// ',"availability_topic"' to the closing brace (see specs/ha-discovery,
 	/// "Device metadata": the device object is identical in all configs).
 	void AppendCommonTail (CTextWriter &Writer, const char *pDeviceID, const char *pTopicBase,
-			       const char *pModel, const char *pVersion)
+			       const char *pModel, const char *pVersion,
+			       const char *pConfigurationURL)
 	{
 		Writer.AppendChar (',');
 		AppendTopicField (Writer, "availability_topic", pTopicBase, TOPIC_SUFFIX_STATUS);
@@ -66,6 +67,8 @@ namespace
 		Writer.AppendJSONString (pModel);
 		Writer.Append (",\"manufacturer\":\"DIY\",\"sw_version\":");
 		Writer.AppendJSONString (pVersion);
+		Writer.Append (",\"configuration_url\":");
+		Writer.AppendJSONString (pConfigurationURL);
 		Writer.Append ("}}");
 	}
 
@@ -105,7 +108,7 @@ size_t DiscoveryBuildEventTopic (const char *pDeviceID, char *pBuffer, size_t nS
 
 size_t DiscoveryBuildPayload (const char *pDeviceID, const char *pTopicBase,
 			      const char *pModel, const char *pVersion,
-			      char *pBuffer, size_t nSize)
+			      const char *pConfigurationURL, char *pBuffer, size_t nSize)
 {
 	CTextWriter Writer (pBuffer, nSize);
 
@@ -119,14 +122,14 @@ size_t DiscoveryBuildPayload (const char *pDeviceID, const char *pTopicBase,
 	AppendTopicField (Writer, "json_attributes_topic", pTopicBase, "received");
 	Writer.Append (",\"value_template\":\"{{ value_json.raw | length }}\","
 		       "\"unit_of_measurement\":\"pulses\"");
-	AppendCommonTail (Writer, pDeviceID, pTopicBase, pModel, pVersion);
+	AppendCommonTail (Writer, pDeviceID, pTopicBase, pModel, pVersion, pConfigurationURL);
 
 	return Finish (Writer, pBuffer, nSize);
 }
 
 size_t DiscoveryBuildEventPayload (const char *pDeviceID, const char *pTopicBase,
 				   const char *pModel, const char *pVersion,
-				   char *pBuffer, size_t nSize)
+				   const char *pConfigurationURL, char *pBuffer, size_t nSize)
 {
 	CTextWriter Writer (pBuffer, nSize);
 
@@ -142,7 +145,7 @@ size_t DiscoveryBuildEventPayload (const char *pDeviceID, const char *pTopicBase
 				 "\"freq\":{{ value_json.freq }},"
 				 "\"raw\":{{ value_json.raw | tojson }}}");
 	Writer.Append (",\"device_class\":\"button\"");
-	AppendCommonTail (Writer, pDeviceID, pTopicBase, pModel, pVersion);
+	AppendCommonTail (Writer, pDeviceID, pTopicBase, pModel, pVersion, pConfigurationURL);
 
 	return Finish (Writer, pBuffer, nSize);
 }

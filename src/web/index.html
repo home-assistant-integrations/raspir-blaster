@@ -1,0 +1,739 @@
+<!doctype html>
+<!--
+   index.html
+   raspir-blaster web page
+
+   Created by Thomas Bonk on 2026-11-29.
+   Copyright 2026 Thomas Bonk <thomas@meandmymac.de>
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+   Served by the firmware at / (embedded by scripts/embed-web.sh, at most
+   40 KB after stripping, nothing from other hosts). Design: openspec add-web-ui, D9.
+   Develop against scripts/web-mock.py.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:">
+<meta name="color-scheme" content="light dark">
+<title>raspir-blaster</title>
+<style>
+:root{
+  --bg:#F6F5FA;--surface:#FFFFFF;--line:#DDDAE8;--ink:#1D1838;--ink-soft:#5D5878;
+  --ir:#B4175F;--on-ir:#FFFFFF;--ir-tint:#FBE8F0;
+  --ok:#1A7A43;--warn:#A86200;--err:#C62828;
+  --h1:#3B0F70;--h2:#B4175F;--h3:#F1711F;--h4:#FCCB3A;
+  --track:#E7E4F0;
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#16132A;--surface:#1F1B38;--line:#332E52;--ink:#ECEAF6;--ink-soft:#A6A1C2;
+  --ir:#FF5C8A;--on-ir:#16132A;--ir-tint:#3A1838;
+  --ok:#45D483;--warn:#F5B041;--err:#FF6B5E;--track:#2B2649;--h1:#8E4FD8;
+}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:40rem;margin:0 auto;padding:24px 16px 48px}
+h1,h2{font-weight:700;letter-spacing:-.02em;margin:0}
+h1{font-size:31px;line-height:1.15;overflow-wrap:anywhere}
+h2{font-size:20px;line-height:1.3}
+p{margin:0 0 12px}
+.soft{color:var(--ink-soft)}
+.small{font-size:13px}
+.num{font-variant-numeric:tabular-nums}
+.top{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:start}
+.top .sub{grid-column:1/-1;margin:0}
+.pulse{display:block;width:100%;height:44px;margin:18px 0 24px}
+.pulse path{fill:none;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.pulse .tr{stroke:var(--track)}
+.light{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:600;white-space:nowrap;padding-top:8px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--ink-soft);flex:none}
+.ok .dot{background:var(--ok)} .warn .dot{background:var(--warn)} .err .dot{background:var(--err)}
+.blink .dot{animation:blink 2s steps(1) infinite}
+@keyframes blink{50%{opacity:.15}}
+.seg{display:flex;gap:4px;padding:4px;background:var(--track);border-radius:999px;margin-bottom:16px}
+.seg button{flex:1;min-height:44px;border:0;border-radius:999px;background:transparent;color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+.seg button[aria-selected=true]{background:var(--surface);color:var(--ir)}
+.seg button:disabled{color:var(--ink-soft);cursor:not-allowed}
+.surface{background:var(--surface);border-radius:16px;padding:20px 16px}
+.rows{margin:0}
+.rows div{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid var(--line)}
+.rows div:first-child{border-top:0;padding-top:0}
+.rows dt{color:var(--ink-soft)}
+.rows dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.note{border-radius:10px;padding:12px 14px;margin-bottom:16px;background:var(--ir-tint)}
+.note b{display:block;margin-bottom:2px}
+fieldset{border:0;margin:0;padding:20px 0 4px;border-top:1px solid var(--line);min-width:0}
+fieldset:first-of-type{border-top:0;padding-top:0}
+legend{padding:0;float:left;width:100%;font-size:20px;font-weight:700;letter-spacing:-.02em;margin-bottom:12px}
+legend+*{clear:both}
+.f{margin-bottom:16px}
+.pair{display:grid;grid-template-columns:1fr 6.5rem;gap:12px}
+label{display:block;font-weight:600;margin-bottom:4px}
+.hint{display:block;font-size:13px;color:var(--ink-soft);margin-top:4px}
+input[type=text],input[type=password],input[type=number]{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
+input::placeholder{color:var(--ink-soft);opacity:1}
+input:disabled{opacity:.55}
+.bad input{border-color:var(--err);border-width:2px}
+.bad .hint{color:var(--err)}
+.check{display:flex;align-items:center;gap:8px;font-weight:400;margin:6px 0 0;min-height:32px}
+.check input{width:20px;height:20px;accent-color:var(--ir);margin:0}
+.actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px;margin-top:8px}
+.actions.rev{flex-direction:row-reverse;justify-content:flex-start}
+.btn{min-height:44px;padding:0 22px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+.btn.primary{background:var(--ir);border-color:var(--ir);color:var(--on-ir)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--ir);outline-offset:2px}
+.file{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 0}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.file label{margin:0;display:inline-flex;align-items:center}
+.file input:focus-visible+label{outline:3px solid var(--ir);outline-offset:2px}
+.panel{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.msg{font-weight:600}
+.msg.err{color:var(--err)} .msg.ok{color:var(--ok)}
+dialog{border:0;border-radius:16px;padding:24px;width:min(26rem,calc(100% - 32px));background:var(--surface);color:var(--ink)}
+dialog::backdrop{background:rgba(22,19,42,.55)}
+dialog ul{padding-left:20px;margin:0 0 16px}
+dialog li{margin-bottom:6px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:calc(100% - 32px);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+@media (prefers-reduced-motion:reduce){.blink .dot{animation:none}.toast{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1 id="name">raspir-blaster</h1>
+    <span class="light" id="light" role="status"><span class="dot"></span><span id="lightText">Connecting</span></span>
+    <p class="sub soft" id="sub">Looking for the device</p>
+  </header>
+  <svg class="pulse" id="pulse" viewBox="0 0 1000 64" preserveAspectRatio="none" aria-hidden="true"></svg>
+
+  <nav class="seg" role="tablist" aria-label="Views">
+    <button role="tab" id="t-status" aria-controls="v-status" aria-selected="true">Status</button>
+    <button role="tab" id="t-settings" aria-controls="v-settings" aria-selected="false">Settings</button>
+    <button role="tab" id="t-firmware" aria-controls="v-firmware" aria-selected="false">Firmware</button>
+  </nav>
+
+  <main>
+    <section class="surface" id="v-status" role="tabpanel" aria-labelledby="t-status">
+      <div class="note" id="setupNote" hidden><b>Setup mode</b>This device has no working configuration yet. Open Settings, enter your Home Assistant broker and Wi-Fi network, then restart it.</div>
+      <div class="note" id="lockedNote" hidden><b>Settings and updates are turned off</b>No device password is set. Add <span class="num">ota_password=</span> with 8 to 63 characters to raspir-blaster.conf on the SD card and restart the device.</div>
+      <dl class="rows">
+        <div><dt>Home Assistant</dt><dd id="s-mqtt">–</dd></div>
+        <div><dt>Network</dt><dd id="s-net">–</dd></div>
+        <div><dt>Address</dt><dd id="s-ip">–</dd></div>
+        <div><dt>Firmware</dt><dd id="s-ver">–</dd></div>
+        <div><dt>Board</dt><dd id="s-board">–</dd></div>
+        <div><dt>Running for</dt><dd id="s-up">–</dd></div>
+      </dl>
+    </section>
+
+    <section class="surface" id="v-settings" role="tabpanel" aria-labelledby="t-settings" hidden>
+      <div id="cfgGate" hidden>
+        <p>Enter the device password to see and change the settings.</p>
+        <div class="actions"><button class="btn primary" id="cfgLoad">Show settings</button></div>
+      </div>
+      <form id="cfg" novalidate hidden>
+        <fieldset>
+          <legend>Home Assistant connection</legend>
+          <div class="pair">
+            <div class="f" data-k="mqtt_host"><label for="mqtt_host">Broker address</label><input type="text" id="mqtt_host"><span class="hint">IP address or name of your MQTT broker. .local names do not work.</span></div>
+            <div class="f" data-k="mqtt_port"><label for="mqtt_port">Port</label><input type="number" id="mqtt_port" inputmode="numeric" min="1" max="65535"><span class="hint"></span></div>
+          </div>
+          <div class="f" data-k="mqtt_user"><label for="mqtt_user">User name</label><input type="text" id="mqtt_user"><span class="hint">Leave empty if the broker allows anonymous access.</span></div>
+          <div class="f" data-k="mqtt_password" data-secret><label for="mqtt_password">Broker password</label><input type="password" id="mqtt_password" autocomplete="new-password"><span class="hint"></span><label class="check"><input type="checkbox" data-rm> Remove the password</label></div>
+          <div class="f" data-k="topic_base"><label for="topic_base">Topic prefix</label><input type="text" id="topic_base"><span class="hint">Where codes are sent and received, for example home/ir_blaster.</span></div>
+        </fieldset>
+        <fieldset>
+          <legend>Wi-Fi</legend>
+          <div class="f" data-k="wifi_ssid"><label for="wifi_ssid">Network name</label><input type="text" id="wifi_ssid"><span class="hint">Boards with Ethernet use the cable when it is plugged in.</span></div>
+          <div class="f" data-k="wifi_password" data-secret><label for="wifi_password">Wi-Fi password</label><input type="password" id="wifi_password" autocomplete="new-password"><span class="hint"></span><label class="check"><input type="checkbox" data-rm> Open network, no password</label></div>
+          <div class="f" data-k="wifi_country"><label for="wifi_country">Country code</label><input type="text" id="wifi_country" maxlength="2"><span class="hint">Two letters, for example DE or US. Sets the allowed radio channels.</span></div>
+        </fieldset>
+        <fieldset>
+          <legend>Device</legend>
+          <div class="f" data-k="device_id"><label for="device_id">Device name</label><input type="text" id="device_id"><span class="hint">Lower-case letters, digits and dashes. Also the network name: <span id="localName" class="num"></span></span></div>
+          <div class="f" data-k="ir_frame_gap_ms"><label for="ir_frame_gap_ms">Pause that ends a code</label><input type="number" id="ir_frame_gap_ms" inputmode="numeric" min="5" max="60"><span class="hint">Milliseconds of silence, 5 to 60. Raise it if long air conditioner codes arrive in pieces.</span></div>
+        </fieldset>
+        <fieldset>
+          <legend>Access protection</legend>
+          <div class="f" data-k="ota_password" data-secret><label for="ota_password">Device password</label><input type="password" id="ota_password" autocomplete="new-password"><span class="hint"></span><label class="check"><input type="checkbox" data-rm> Remove the password</label></div>
+        </fieldset>
+        <div class="actions"><button class="btn primary" type="submit" id="save">Save settings</button></div>
+        <div class="panel" id="saved" hidden>
+          <p class="msg ok">Settings saved. Restart to apply them.</p>
+          <div class="actions"><button class="btn primary" type="button" id="restart">Restart now</button></div>
+        </div>
+      </form>
+    </section>
+
+    <section class="surface" id="v-firmware" role="tabpanel" aria-labelledby="t-firmware" hidden>
+      <p>Installed: <b class="num" id="fwVer">–</b></p>
+      <p class="soft">Download <span class="num" id="fwFile">the release zip</span> from the raspir-blaster releases on GitHub and select it here. Settings and learned codes are kept.</p>
+      <div class="file">
+        <input type="file" id="fwPick" accept=".zip,application/zip">
+        <label class="btn" for="fwPick">Choose file</label>
+        <span class="soft" id="fwName">No file selected</span>
+      </div>
+      <div class="actions"><button class="btn primary" id="fwUp" disabled>Upload firmware</button></div>
+      <div class="panel" id="fwProg" hidden>
+        <svg class="pulse" id="pbar" viewBox="0 0 1000 64" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <p class="msg" id="fwStep" role="status"></p>
+      </div>
+      <div class="panel" id="fwAsk" hidden>
+        <p class="msg">This file contains version <span class="num" id="askUp"></span>, installed is <span class="num" id="askIn"></span>.</p>
+        <p class="soft" id="askWhy"></p>
+        <div class="actions"><button class="btn" id="askNo">Keep current version</button><button class="btn primary" id="askYes">Install anyway</button></div>
+      </div>
+    </section>
+
+    <section class="surface" id="v-wait" hidden>
+      <h2 id="waitTitle">Restarting</h2>
+      <p class="soft" id="waitText" role="status"></p>
+      <div class="actions" id="waitDone" hidden><button class="btn primary" id="waitBack">Back to status</button></div>
+    </section>
+  </main>
+</div>
+
+<dialog id="pw">
+  <form method="dialog" id="pwForm">
+    <h2>Device password</h2>
+    <p class="soft">The password set as ota_password on this device.</p>
+    <div class="f" id="pwField"><label for="pwIn">Password</label><input type="password" id="pwIn" autocomplete="current-password"><span class="hint" id="pwErr"></span></div>
+    <div class="actions rev"><button class="btn primary" value="ok">Continue</button><button class="btn" value="cancel" formnovalidate>Cancel</button></div>
+  </form>
+</dialog>
+
+<dialog id="ask">
+  <form method="dialog">
+    <h2 id="askTitle"></h2>
+    <ul id="askList"></ul>
+    <div class="actions"><button class="btn" value="cancel">Go back</button><button class="btn primary" value="ok" id="askOk"></button></div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+'use strict';
+(() => {
+const $ = id => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+const CONF = ['mqtt_host', 'mqtt_port', 'mqtt_user', 'mqtt_password', 'device_id', 'topic_base', 'ir_frame_gap_ms', 'ota_password'];
+const SECRETS = { mqtt_password: 'mqtt_password_set', wifi_password: 'wifi_password_set', ota_password: 'ota_password_set' };
+const S = { st: null, pw: null, cfg: null, view: 'status', poll: null, busy: false };
+const setText = (node, s) => { node.textContent = s; };
+// Plain text fields: no autofill, autocorrect or capitalisation.
+document.querySelectorAll('#cfg input[type=text]').forEach(i => { i.autocomplete = 'off'; i.setAttribute('autocapitalize', 'off'); i.spellcheck = false; });
+
+// --- Talking to the device ------------------------------------------------
+// Every answer the firmware decides on is HTTP 200 with JSON; errors are
+// {"result":"error","status":...,"message":...}. Fields go as form data,
+// never in the URL.
+async function api(path, fields, ms = 15000) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const opt = { signal: ctl.signal, cache: 'no-store' };
+    if (fields) { opt.method = 'POST'; opt.body = new URLSearchParams(fields); }
+    const r = await fetch(path, opt);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+
+const needsPassword = () => S.st && S.st.mode !== 'setup';
+
+// Runs fn(fields) with the password added in normal mode; asks for it when
+// unknown and again after "wrong password". Returns null if cancelled.
+async function authed(fn, fields = {}) {
+  let err = '';
+  for (;;) {
+    if (needsPassword() && S.pw === null) {
+      S.pw = await askPassword(err);
+      if (S.pw === null) return null;
+    }
+    const res = await fn(needsPassword() ? Object.assign({ password: S.pw }, fields) : fields);
+    if (res && res.result === 'error' && res.status === 403 && res.message === 'wrong password') {
+      S.pw = null; err = 'Wrong password. Try again.';
+      continue;
+    }
+    return res;
+  }
+}
+
+function askPassword(err) {
+  const d = $('pw');
+  $('pwIn').value = '';
+  setText($('pwErr'), err);
+  $('pwField').classList.toggle('bad', !!err);
+  return new Promise(resolve => {
+    d.addEventListener('close', () => {
+      const v = $('pwIn').value;
+      $('pwIn').value = '';
+      resolve(d.returnValue === 'ok' && v ? v : null);
+    }, { once: true });
+    d.returnValue = '';
+    d.showModal();
+  });
+}
+
+function confirmList(title, lines, ok) {
+  const d = $('ask');
+  setText($('askTitle'), title);
+  setText($('askOk'), ok);
+  const ul = $('askList');
+  ul.replaceChildren(...lines.map(l => { const li = document.createElement('li'); li.textContent = l; return li; }));
+  return new Promise(resolve => {
+    d.addEventListener('close', () => resolve(d.returnValue === 'ok'), { once: true });
+    d.returnValue = '';
+    d.showModal();
+  });
+}
+
+let toastTimer;
+function toast(s) {
+  const t = $('toast');
+  setText(t, s);
+  t.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('on'), 3500);
+}
+
+// Device messages in words a user can act on.
+function friendly(m) {
+  let r = /build '([^']+)', this device is '([^']+)'/.exec(m);
+  if (r) return (r[1] === 'cm4-emmc' ? 'The file is for a Compute Module 4 with eMMC.' : 'The file is for devices that boot from an SD card.')
+    + ' Download the ' + r[2] + ' release instead.';
+  if (/does not contain a readable/.test(m)) return 'The file does not contain the firmware for this board.';
+  if (/checksum mismatch/.test(m)) return 'The file is damaged. Download it again.';
+  if (/manifest/.test(m)) return 'This is not a raspir-blaster release file. Select the release zip.';
+  if (m === 'update already in progress') return 'Another update is running. Wait until it has finished.';
+  if (m === 'token expired') return 'The upload waited too long. Upload the file again.';
+  if (m === 'unknown token' || m === 'no update pending') return 'No upload is waiting any more. Upload the file again.';
+  if (m === 'updates disabled') return 'Settings and updates are turned off on this device.';
+  return m ? m.charAt(0).toUpperCase() + m.slice(1) + '.' : 'The device refused the request.';
+}
+
+// --- Pulse train (signature): a real NEC frame ------------------------------
+// 9 ms mark, 4.5 ms space, 32 bits (562 us mark + 562/1687 us space), stop
+// mark. Address 0x04, command 0x08, LSB first. Only as many bits as the
+// width shows legibly (about 16 px per bit).
+function necTimings(nBits) {
+  const t = [9000, 4500];
+  const bytes = [0x04, 0xFB, 0x08, 0xF7];
+  for (let n = 0; n < nBits; n++) t.push(562, (bytes[n >> 3] >> (n & 7)) & 1 ? 1687 : 562);
+  t.push(562);
+  return t;
+}
+function pulsePath(width) {
+  const t = necTimings(Math.max(8, Math.min(32, Math.round(width / 16 - 6)))), lead = 4000, total = t.reduce((a, b) => a + b, 0) + 2 * lead;
+  const k = 1000 / total, hi = 8, lo = 56;
+  let x = lead * k, d = 'M0 ' + lo + 'H' + x.toFixed(1);
+  t.forEach((us, i) => {
+    const w = us * k;
+    if (i % 2 === 0) d += 'V' + hi + 'h' + w.toFixed(1) + 'V' + lo; else d += 'h' + w.toFixed(1);
+    x += w;
+  });
+  return d + 'H1000';
+}
+function buildPulse(svg, id) {
+  const defs = document.createElementNS(NS, 'defs');
+  const g = document.createElementNS(NS, 'linearGradient');
+  g.id = id; g.setAttribute('x1', '0'); g.setAttribute('x2', '1');
+  ['--h1', '--h2', '--h3', '--h4'].forEach((v, i) => {
+    const s = document.createElementNS(NS, 'stop');
+    s.setAttribute('offset', String(i / 3));
+    s.setAttribute('stop-color', getComputedStyle(document.documentElement).getPropertyValue(v).trim());
+    g.appendChild(s);
+  });
+  // The coloured copy is revealed left to right through a clip rectangle.
+  const clip = document.createElementNS(NS, 'clipPath'), rect = document.createElementNS(NS, 'rect');
+  clip.id = id + 'c';
+  rect.setAttribute('height', '64'); rect.setAttribute('width', '0');
+  clip.appendChild(rect);
+  defs.append(g, clip);
+  const d = pulsePath(svg.clientWidth || 600);
+  const track = document.createElementNS(NS, 'path');
+  track.setAttribute('d', d); track.setAttribute('class', 'tr');
+  const heat = document.createElementNS(NS, 'path');
+  heat.setAttribute('d', d); heat.setAttribute('stroke', 'url(#' + id + ')');
+  heat.setAttribute('clip-path', 'url(#' + id + 'c)');
+  svg.replaceChildren(defs, track, heat);
+  return { set: f => rect.setAttribute('width', String(1000 * f)) };
+}
+
+// --- Status -----------------------------------------------------------------
+function uptime(s) {
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return d ? d + ' d ' + h + ' h' : h ? h + ' h ' + m + ' min' : m + ' min';
+}
+const boardName = b => String(b || '').replace(/ \(Circle bare-metal\)$/, '');
+
+function light(cls, label, blink) {
+  const l = $('light');
+  l.className = 'light ' + cls + (blink ? ' blink' : '');
+  setText($('lightText'), label);
+}
+
+function showStatus(st) {
+  S.st = st;
+  const setup = st.mode === 'setup', online = st.mqtt === 'connected';
+  setText($('name'), st.device_id);
+  setText($('sub'), boardName(st.board) + ', firmware ' + st.version);
+  document.title = st.device_id + ' – raspir-blaster';
+  if (setup) light('warn', 'Setup mode', true);
+  else if (!online) light('err', 'Home Assistant not connected');
+  else light('ok', 'Online');
+  setText($('s-mqtt'), online ? 'Connected' : setup ? 'Not connected (setup mode)' : 'Not connected');
+  setText($('s-net'), { ethernet: 'Ethernet', wifi: 'Wi-Fi', 'access-point': 'Own access point' }[st.network] || st.network);
+  setText($('s-ip'), st.ip);
+  setText($('s-ver'), st.version);
+  setText($('s-board'), boardName(st.board));
+  setText($('s-up'), uptime(st.uptime_s));
+  setText($('fwVer'), st.version);
+  setText($('fwFile'), 'raspir-blaster-<version>-' + st.build + '.zip');
+  $('setupNote').hidden = !setup;
+  const locked = !setup && !st.update_enabled;
+  $('lockedNote').hidden = !locked;
+  $('t-settings').disabled = locked;
+  $('t-firmware').disabled = locked;
+  if (locked && S.view !== 'status') select('status');
+  if (S.view === 'settings' && !S.cfg) settingsGate();
+}
+
+async function refresh() {
+  if (S.busy || document.visibilityState !== 'visible') return;
+  try { showStatus(await api('/api/status', null, 3000)); }
+  catch (e) { light('err', 'Unreachable'); setText($('sub'), 'The device does not answer. Retrying.'); }
+}
+function startPolling() { clearInterval(S.poll); S.poll = setInterval(refresh, 5000); }
+
+// --- Views --------------------------------------------------------------------
+function select(v) {
+  S.view = v;
+  for (const n of ['status', 'settings', 'firmware']) {
+    $('t-' + n).setAttribute('aria-selected', String(n === v));
+    $('v-' + n).hidden = n !== v;
+  }
+  $('v-wait').hidden = true;
+  if (v === 'settings' && !S.cfg) settingsGate();
+}
+for (const n of ['status', 'settings', 'firmware']) $('t-' + n).addEventListener('click', () => select(n));
+
+// --- Settings -------------------------------------------------------------------
+const field = k => document.querySelector('.f[data-k="' + k + '"]');
+const input = k => $(k);
+const rm = k => field(k).querySelector('[data-rm]');
+
+function settingsGate() {
+  if (needsPassword() && S.pw === null) { $('cfgGate').hidden = false; $('cfg').hidden = true; }
+  else loadConfig();
+}
+$('cfgLoad').addEventListener('click', loadConfig);
+
+async function loadConfig() {
+  let c;
+  try {
+    c = needsPassword() ? await authed(f => api('/api/config', f)) : await api('/api/config');
+  } catch (e) { toast('The device does not answer.'); return; }
+  if (!c) return;
+  if (c.result !== 'ok') { toast(friendly(c.message)); return; }
+  S.cfg = c;
+  fillForm(c);
+  $('cfgGate').hidden = true;
+  $('cfg').hidden = false;
+}
+
+function fillForm(c) {
+  const v = { mqtt_host: c.mqtt_host, mqtt_port: c.mqtt_port, mqtt_user: c.mqtt_user || '', device_id: c.device_id,
+    topic_base: c.topic_base, ir_frame_gap_ms: c.ir_frame_gap_ms, wifi_ssid: c.wifi_ssid, wifi_country: c.wifi_country };
+  for (const k in v) input(k).value = String(v[k]);
+  for (const k in SECRETS) {
+    input(k).value = '';
+    input(k).disabled = false;
+    rm(k).checked = false;
+    rm(k).parentNode.hidden = !c[SECRETS[k]];
+    input(k).placeholder = c[SECRETS[k]] ? 'Unchanged (set)' : 'Not set';
+  }
+  setText(field('wifi_password').querySelector('.hint'), c.wifi_password_set ? 'Leave empty to keep the current password.' : '');
+  setText(field('ota_password').querySelector('.hint'), 'Needed to change settings and install updates from this page. 8 to 63 characters.');
+  clearErrors();
+  localName();
+}
+function localName() { setText($('localName'), (input('device_id').value || 'pi-zero-ir') + '.local'); }
+input('device_id').addEventListener('input', localName);
+for (const k in SECRETS) rm(k).addEventListener('change', () => { input(k).disabled = rm(k).checked; if (rm(k).checked) input(k).value = ''; });
+input('wifi_country').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase(); });
+
+// The rules of raspir-blaster.conf (the device checks again and decides).
+function check(k, v) {
+  const n = Number(v);
+  switch (k) {
+    case 'mqtt_host': return !v ? 'Enter the broker address.' : !/^[A-Za-z0-9.-]{1,63}$/.test(v) ? 'Use letters, digits, dots and dashes only.' : /\.local$/i.test(v) ? '.local names do not work. Use the IP address.' : '';
+    case 'mqtt_port': return v === '' || (Number.isInteger(n) && n >= 1 && n <= 65535) ? '' : 'A number from 1 to 65535.';
+    case 'mqtt_user': case 'mqtt_password': return v.length <= 63 ? '' : 'At most 63 characters.';
+    case 'device_id': return v === '' || /^[a-z0-9-]{1,31}$/.test(v) ? '' : 'Up to 31 lower-case letters, digits and dashes.';
+    case 'topic_base': return v === '' || (v.length <= 63 && /^[^\s+#]+$/.test(v) && !v.endsWith('/')) ? '' : 'Up to 63 characters, no spaces, + or #, not ending in /.';
+    case 'ir_frame_gap_ms': return v === '' || (Number.isInteger(n) && n >= 5 && n <= 60) ? '' : 'A number from 5 to 60.';
+    case 'ota_password': return v === '' || (v.length >= 8 && v.length <= 63) ? '' : '8 to 63 characters.';
+    case 'wifi_ssid': return v && v.length <= 32 && !v.includes('"') ? '' : 'Enter the network name (up to 32 characters, no ").';
+    case 'wifi_password': return v === '' || (v.length >= 8 && v.length <= 63) || /^[0-9A-Fa-f]{64}$/.test(v) ? '' : '8 to 63 characters.';
+    case 'wifi_country': return /^[A-Z]{2}$/.test(v) ? '' : 'Two letters, for example DE.';
+  }
+  return '';
+}
+
+const hints = new Map();
+function markBad(k, msg) {
+  const f = field(k), h = f.querySelector('.hint');
+  if (!hints.has(k)) hints.set(k, h.textContent);
+  f.classList.add('bad');
+  setText(h, msg);
+}
+function clearErrors() {
+  for (const [k, h] of hints) { field(k).classList.remove('bad'); setText(field(k).querySelector('.hint'), h); }
+  hints.clear();
+}
+
+// Only what changed: an omitted key keeps its value, an empty one clears it.
+function collect() {
+  const c = S.cfg, out = {}, old = { mqtt_host: c.mqtt_host, mqtt_port: String(c.mqtt_port), mqtt_user: c.mqtt_user || '',
+    device_id: c.device_id, topic_base: c.topic_base, ir_frame_gap_ms: String(c.ir_frame_gap_ms) };
+  for (const k of CONF) {
+    if (k in SECRETS) {
+      if (rm(k).checked) out[k] = '';
+      else if (input(k).value) out[k] = input(k).value;
+    } else if (input(k).value.trim() !== old[k]) out[k] = input(k).value.trim();
+  }
+  const ssid = input('wifi_ssid').value, country = input('wifi_country').value.trim();
+  if (ssid !== c.wifi_ssid || country !== c.wifi_country || input('wifi_password').value || rm('wifi_password').checked) {
+    out.wifi_ssid = ssid; out.wifi_country = country;
+    if (rm('wifi_password').checked) out.wifi_password = '';
+    else if (input('wifi_password').value) out.wifi_password = input('wifi_password').value;
+  }
+  return out;
+}
+
+$('cfg').addEventListener('submit', async e => {
+  e.preventDefault();
+  clearErrors();
+  const out = collect(), keys = Object.keys(out);
+  if (!keys.length) { toast('Nothing has changed.'); return; }
+  let bad = 0;
+  for (const k of keys) { const m = check(k, out[k]); if (m) { markBad(k, m); bad++; } }
+  if (bad) { field(keys.find(k => check(k, out[k]))).querySelector('input').focus(); return; }
+  if (new URLSearchParams(out).toString().length > 1900) { toast('Too many changes at once. Save them in two steps.'); return; }
+
+  const warn = [];
+  if ('device_id' in out) warn.push('The device name changes the MQTT topics, the Home Assistant device and the address ' + (out.device_id || 'pi-zero-ir') + '.local.');
+  if ('topic_base' in out) warn.push('Buttons learned in Home Assistant keep sending to the old topic prefix. Learn them again afterwards.');
+  if (out.ota_password === '') warn.push('Without a device password, settings and updates from this page stop working after the restart.');
+  if ('wifi_ssid' in out && out.wifi_ssid !== S.cfg.wifi_ssid && !out.wifi_password) warn.push('The Wi-Fi network ' + out.wifi_ssid + ' is saved as an open network, without a password.');
+  if (warn.length && !await confirmList('Before you save', warn, 'Save settings')) return;
+
+  $('save').disabled = true;
+  let res;
+  try { res = await authed(f => api('/api/config', f), out); }
+  catch (err) { toast('The device does not answer. Nothing was saved.'); }
+  $('save').disabled = false;
+  if (!res) return;
+  if (res.result === 'saved') {
+    S.saved = Object.assign({}, S.saved, out);
+    applySaved(out);
+    $('saved').hidden = false;
+    toast('Settings saved');
+  } else if (res.status === 400 && res.fields) {
+    res.fields.forEach(k => field(k) && markBad(k, check(k, out[k] || '') || 'The device does not accept this value.'));
+  } else toast(friendly(res.message));
+});
+
+function applySaved(out) {
+  const c = S.cfg;
+  for (const k of ['mqtt_host', 'mqtt_port', 'mqtt_user', 'device_id', 'topic_base', 'ir_frame_gap_ms']) if (k in out) c[k] = out[k];
+  if ('mqtt_password' in out) c.mqtt_password_set = out.mqtt_password !== '';
+  if ('ota_password' in out) c.ota_password_set = out.ota_password !== '';
+  if ('wifi_ssid' in out) {
+    // Omitted password: kept for the same network, an open network otherwise.
+    c.wifi_password_set = 'wifi_password' in out ? out.wifi_password !== '' : out.wifi_ssid === c.wifi_ssid && c.wifi_password_set;
+    c.wifi_ssid = out.wifi_ssid; c.wifi_country = out.wifi_country;
+  }
+  fillForm(c);
+}
+
+$('restart').addEventListener('click', async () => {
+  const before = S.st;
+  let res;
+  try { res = await authed(f => api('/api/restart', f)); } catch (e) { toast('The device does not answer.'); return; }
+  if (!res) return;
+  if (res.result !== 'restarting') { toast(friendly(res.message)); return; }
+  const newId = S.saved && 'device_id' in S.saved ? (S.saved.device_id || 'pi-zero-ir') : before.device_id;
+  if (before.mode === 'setup' || newId !== before.device_id) moved(newId, before.mode === 'setup');
+  else waitForDevice(before, false);
+});
+
+// --- Restart and reconnect --------------------------------------------------------
+function waitView(title, textLine) {
+  for (const n of ['status', 'settings', 'firmware']) $('v-' + n).hidden = true;
+  $('v-wait').hidden = false;
+  $('waitDone').hidden = true;
+  setText($('waitTitle'), title);
+  setText($('waitText'), textLine);
+}
+
+function moved(id, fromSetup) {
+  S.busy = true;
+  light('warn', 'Restarting');
+  waitView('Restarting', (fromSetup ? 'The device joins your home network and closes this access point. Reconnect to your home network, then open '
+    : 'The device restarts under its new name. Open ') + id + '.local.');
+}
+
+// Polls until the device answers with a fresh boot (lower uptime), up to 2 minutes.
+async function waitForDevice(before, update, expect) {
+  S.busy = true;
+  light('warn', 'Restarting');
+  waitView(update ? 'Installing' : 'Restarting', 'Waiting for the device to come back.');
+  const start = Date.now();
+  await new Promise(r => setTimeout(r, 3000));
+  while (Date.now() - start < 120000) {
+    try {
+      const st = await api('/api/status', null, 2000);
+      if (st.uptime_s < before.uptime_s + (Date.now() - start) / 1000) {
+        S.busy = false;
+        S.cfg = null; S.saved = null;
+        $('saved').hidden = true;
+        showStatus(st);
+        setText($('waitTitle'), 'Back online');
+        setText($('waitText'), !update ? 'The new settings are active.'
+          : st.version !== before.version ? 'Now running firmware ' + st.version + ' (was ' + before.version + ').'
+          : st.version === expect ? 'Firmware ' + st.version + ' was installed again.'
+          : 'Still running firmware ' + st.version + '. The installation did not take effect.');
+        $('waitDone').hidden = false;
+        return;
+      }
+    } catch (e) { /* still restarting */ }
+    setText($('waitText'), 'Waiting for the device to come back (' + Math.round((Date.now() - start) / 1000) + ' s).');
+    await new Promise(r => setTimeout(r, 2000));
+  }
+  S.busy = false;
+  setText($('waitTitle'), 'No answer');
+  setText($('waitText'), 'The device has not come back within 2 minutes. Check its LED and log. If new firmware does not start, restore the .bak kernel image on the SD card (see the README).');
+  $('waitDone').hidden = false;
+}
+$('waitBack').addEventListener('click', () => { select('status'); refresh(); });
+
+// --- Firmware -------------------------------------------------------------------
+let fwFile = null, bar = null, pending = null;
+$('fwPick').addEventListener('change', e => {
+  fwFile = e.target.files[0] || null;
+  setText($('fwName'), fwFile ? fwFile.name : 'No file selected');
+  $('fwUp').disabled = !fwFile;
+  $('fwAsk').hidden = true; $('fwProg').hidden = true;
+});
+
+function step(s, cls) { const n = $('fwStep'); n.className = 'msg' + (cls ? ' ' + cls : ''); setText(n, s); }
+
+function upload(fields) {
+  return new Promise((resolve, reject) => {
+    const fd = new FormData();
+    if (fields.password) fd.append('password', fields.password);
+    fd.append('file', fwFile, fwFile.name);
+    const x = new XMLHttpRequest();
+    x.open('POST', '/api/update');
+    x.timeout = 180000;
+    x.upload.onprogress = e => {
+      if (!e.lengthComputable) return;
+      bar.set(e.loaded / e.total);
+      step(e.loaded < e.total ? 'Uploading, ' + Math.round(100 * e.loaded / e.total) + ' %' : 'Checking the file');
+    };
+    x.onload = () => {
+      if (x.status !== 200) { resolve({ result: 'error', refused: true }); return; }
+      try { resolve(JSON.parse(x.responseText)); } catch (e) { reject(e); }
+    };
+    x.onerror = x.ontimeout = () => reject(new Error('network'));
+    x.send(fd);
+  });
+}
+
+$('fwUp').addEventListener('click', async () => {
+  if (!fwFile) return;
+  if (fwFile.size > 8 * 1024 * 1024) { $('fwProg').hidden = false; step('Over 8 MB: not a raspir-blaster release.', 'err'); return; }
+  const before = S.st;
+  $('fwAsk').hidden = true;
+  $('fwProg').hidden = false;
+  bar = bar || buildPulse($('pbar'), 'hp');
+  bar.set(0);
+  step('Uploading');
+  $('fwUp').disabled = true;
+  S.busy = true;
+  let res;
+  try { res = await authed(upload); }
+  catch (e) { res = null; step('The upload was interrupted. Nothing was installed. Try again.', 'err'); }
+  S.busy = false;
+  $('fwUp').disabled = false;
+  if (!res) { if (!$('fwStep').classList.contains('err')) { $('fwProg').hidden = true; } return; }
+  if (res.refused) step('The device refused the file. Nothing has changed.', 'err');
+  else if (res.result === 'installed') waitForDevice(before, true);
+  else if (res.result === 'confirm_required') {
+    pending = { token: res.token, before, version: res.uploaded_version };
+    $('fwProg').hidden = true;
+    setText($('askUp'), res.uploaded_version);
+    setText($('askIn'), res.installed_version);
+    setText($('askWhy'), {
+      same: 'It is the version that is already installed.',
+      older: 'It is older than the installed version.',
+      not_comparable: 'The two versions cannot be compared, for example because one is a development build.'
+    }[res.reason] || '');
+    $('fwAsk').hidden = false;
+  } else step(friendly(res.message), 'err');
+});
+
+async function decide(yes) {
+  if (!pending) return;
+  const p = pending;
+  let res;
+  try { res = await authed(f => api(yes ? '/api/update/confirm' : '/api/update/cancel', f), yes ? { token: p.token } : {}); }
+  catch (e) { toast('The device does not answer.'); return; }
+  if (!res) return;
+  pending = null;
+  $('fwAsk').hidden = true;
+  if (res.result === 'installed') waitForDevice(p.before, true, p.version);
+  else if (res.result === 'cancelled') toast('Kept the current version');
+  else { $('fwProg').hidden = false; step(friendly(res.message), 'err'); }
+}
+$('askYes').addEventListener('click', () => decide(true));
+$('askNo').addEventListener('click', () => decide(false));
+
+// --- Start ------------------------------------------------------------------------
+// Drawn once on load (0.9 s, ease-out); at once with reduced motion.
+const head = buildPulse($('pulse'), 'hh');
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) head.set(1);
+else {
+  const t0 = performance.now();
+  const frame = t => { const p = Math.min(1, (t - t0) / 900); head.set(1 - Math.pow(1 - p, 3)); if (p < 1) requestAnimationFrame(frame); };
+  requestAnimationFrame(frame);
+}
+document.addEventListener('visibilitychange', refresh);
+(async () => {
+  await refresh();
+  if (S.st && S.st.mode === 'setup') select('settings');
+  startPolling();
+})();
+})();
+</script>
+</body>
+</html>

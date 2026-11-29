@@ -669,7 +669,7 @@ void CKernel::StartMDNS (void)
 	BT.Append (m_Model);
 
 	const char *pModeTxt = (m_State == StateSetup) ? "mode=setup" : "mode=normal";
-	const char *ppText[] = {VersionTxt, BoardTxt, pModeTxt, "api=/api/", 0};
+	const char *ppText[] = {VersionTxt, BoardTxt, pModeTxt, "api=/api/", "path=/", 0};
 
 	m_pMDNSPublisher = new CmDNSPublisher (m_pNet);
 	if (m_pMDNSPublisher == 0)
@@ -760,11 +760,7 @@ void CKernel::Run (void)
 	DiagFlush (TRUE);
 #endif
 	m_pMQTT = new CIRMqttClient (m_pNet, &m_Config, &m_TxQueue, m_Model);
-#ifdef RASPIR_DIAG_SDLOG
-	m_Logger.Write (FromKernel, LogNotice, "diag: API server");
-	DiagFlush (TRUE);
-#endif
-	StartApiServer ();
+	// The API server is started by LogNetworkState() once the network is up.
 #ifdef RASPIR_DIAG_SDLOG
 	m_Logger.Write (FromKernel, LogNotice, "diag: main loop");
 	DiagFlush (TRUE);
@@ -925,6 +921,15 @@ void CKernel::LogNetworkState (void)
 		if (m_pMDNSPublisher == 0)
 		{
 			StartMDNS ();	// blocks about 1 s, once (see StartMDNS())
+		}
+
+		// Only now: Circle's listening TCP connection takes the own IP
+		// address for its checksums when it is created (CNetConnection),
+		// so a listener created before DHCP has finished keeps 0.0.0.0,
+		// fails the checksum of every incoming SYN and answers with RST.
+		if (m_pApiServer == 0)
+		{
+			StartApiServer ();
 		}
 	}
 	else

@@ -25,7 +25,10 @@
 #include <stddef.h>
 
 #define CONFIGWRITER_WIFI_SSID_MAX	32
-#define CONFIGWRITER_WIFI_PSK_MAX	63
+// 8–63 characters for a passphrase, or exactly 64 hex digits for a raw key
+// (written unquoted, as wpa_supplicant expects).
+#define CONFIGWRITER_WIFI_PSK_MAX	64
+#define CONFIGWRITER_WIFI_PSK_HEX_LEN	64
 #define CONFIGWRITER_WIFI_COUNTRY_MAX	2
 
 /// Wi-Fi credentials for setup mode.
@@ -54,6 +57,9 @@ TConfigWriteResult ConfigWriteConf (const TConfig &Config,
 /// Country must be 2 uppercase ASCII letters.
 TConfigWriteResult ConfigWriteWPA (const TWiFiConfig &WiFi,
                                    char *pBuf, size_t nSize);
+
+/// True if pPSK is a raw WPA key: exactly 64 hex digits.
+bool ConfigPSKIsRawKey (const char *pPSK);
 
 /// Validates a single field value for safe use in config files:
 /// rejects '"' and control characters (< 0x20, 0x7F) and empty strings.

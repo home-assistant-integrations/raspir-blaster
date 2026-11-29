@@ -358,3 +358,72 @@ TEST (ConfigValidateFieldDoesNotFallBackToDefault)
 	CHECK (!ConfigValidateField ("mqtt_port", "0", &C));
 	CHECK_EQ (C.nMQTTPort, 1883u);	// untouched, not reset to CONFIG_DEFAULT_PORT
 }
+
+// --- ConfigApplyField (POST /api/config merge: empty value clears) --------
+
+TEST (ConfigApplyFieldSetsValue)
+{
+	TConfig C;
+	ConfigSetDefaults (&C);
+
+	CHECK (ConfigApplyField ("mqtt_host", "192.168.1.20", &C));
+	CHECK_STR (C.MQTTHost, "192.168.1.20");
+	CHECK (ConfigApplyField ("ir_frame_gap_ms", "20", &C));
+	CHECK_EQ (C.nIRFrameGapMs, 20u);
+}
+
+TEST (ConfigApplyFieldRejectsInvalidValue)
+{
+	TConfig C;
+	ConfigSetDefaults (&C);
+
+	CHECK (!ConfigApplyField ("mqtt_port", "70000", &C));
+	CHECK_EQ (C.nMQTTPort, (unsigned) CONFIG_DEFAULT_PORT);
+	CHECK (!ConfigApplyField ("not_a_real_key", "x", &C));
+	CHECK (!ConfigApplyField ("not_a_real_key", "", &C));
+}
+
+TEST (ConfigApplyFieldEmptyClearsToDefault)
+{
+	TConfig C;
+	ConfigSetDefaults (&C);
+	CHECK (ConfigApplyField ("mqtt_host", "broker", &C));
+	CHECK (ConfigApplyField ("mqtt_port", "8883", &C));
+	CHECK (ConfigApplyField ("mqtt_user", "ha", &C));
+	CHECK (ConfigApplyField ("mqtt_password", "pw123456", &C));
+	CHECK (ConfigApplyField ("device_id", "living-ir", &C));
+	CHECK (ConfigApplyField ("topic_base", "house/ir", &C));
+	CHECK (ConfigApplyField ("ir_frame_gap_ms", "20", &C));
+	CHECK (ConfigApplyField ("ota_password", "ValidPass1", &C));
+
+	CHECK (ConfigApplyField ("mqtt_port", "", &C));
+	CHECK_EQ (C.nMQTTPort, (unsigned) CONFIG_DEFAULT_PORT);
+	CHECK (ConfigApplyField ("mqtt_password", "", &C));
+	CHECK (!C.bHasPassword);
+	CHECK_STR (C.MQTTPassword, "");
+	CHECK (C.bHasUser);				// other keys untouched
+	CHECK (ConfigApplyField ("mqtt_user", " ", &C));	// blank counts as empty
+	CHECK (!C.bHasUser);
+	CHECK_STR (C.MQTTUser, "");
+	CHECK (ConfigApplyField ("device_id", "", &C));
+	CHECK_STR (C.DeviceID, CONFIG_DEFAULT_DEVICE_ID);
+	CHECK (ConfigApplyField ("topic_base", "", &C));
+	CHECK_STR (C.TopicBase, CONFIG_DEFAULT_TOPIC_BASE);
+	CHECK (ConfigApplyField ("ir_frame_gap_ms", "", &C));
+	CHECK_EQ (C.nIRFrameGapMs, (unsigned) CONFIG_DEFAULT_GAP_MS);
+	CHECK (ConfigApplyField ("ota_password", "", &C));
+	CHECK (!C.bHasOTAPassword);
+	CHECK_STR (C.OTAPassword, "");
+
+	CHECK_STR (C.MQTTHost, "broker");
+}
+
+TEST (ConfigApplyFieldEmptyMqttHostInvalid)
+{
+	TConfig C;
+	ConfigSetDefaults (&C);
+	CHECK (ConfigApplyField ("mqtt_host", "broker", &C));
+
+	CHECK (!ConfigApplyField ("mqtt_host", "", &C));
+	CHECK_STR (C.MQTTHost, "broker");
+}

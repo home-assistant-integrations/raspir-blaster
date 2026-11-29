@@ -21,6 +21,7 @@
 #include "test.h"
 #include "configwriter.h"
 #include "wpareader.h"
+#include <cstdio>
 #include <cstring>
 
 TEST (WPAConfigReadRoundtripsPSKNetwork)
@@ -91,7 +92,7 @@ TEST (WPAConfigReadIgnoresUnrelatedLines)
 	CHECK_STR (Status.Country, "GB");
 }
 
-TEST (WPAConfigReadNeverExposesPassword)
+TEST (WPAConfigReadReturnsQuotedPSK)
 {
 	TWiFiConfig W;
 	std::strncpy (W.SSID, "Home", sizeof W.SSID - 1);
@@ -104,7 +105,58 @@ TEST (WPAConfigReadNeverExposesPassword)
 	TWiFiStatus Status;
 	WPAConfigRead (Buf, std::strlen (Buf), &Status);
 
-	// TWiFiStatus has no password field at all; verify nothing leaked into
-	// the fields it does have.
+	// The PSK is returned for POST /api/config's "keep the Wi-Fi password"
+	// (never sent to a client); nothing leaks into the other fields.
+	CHECK (Status.bPasswordSet);
+	CHECK_STR (Status.PSK, "verysecretpassword");
 	CHECK (std::strstr (Status.SSID, "secret") == 0);
+}
+
+static const char s_HexPSK[] =
+	"0123456789abcdef0123456789ABCDEF0123456789abcdef0123456789abcdef";
+
+TEST (WPAConfigReadReturnsRawHexPSK)
+{
+	char Text[256];
+	std::snprintf (Text, sizeof Text,
+		       "country=DE\nnetwork={\n\tssid=\"Home\"\n\tpsk=%s\n}\n", s_HexPSK);
+
+	TWiFiStatus Status;
+	WPAConfigRead (Text, std::strlen (Text), &Status);
+
+	CHECK (Status.bPasswordSet);
+	CHECK_STR (Status.PSK, s_HexPSK);
+}
+
+TEST (WPAConfigReadUnknownPSKFormatIsSetButUnknown)
+{
+	// An unquoted value that is not a 64-hex raw key: the password is set,
+	// but cannot be kept (POST /api/config then asks for it).
+	const char *pText = "network={\n\tssid=\"Home\"\n\tpsk=nothex\n}\n";
+
+	TWiFiStatus Status;
+	WPAConfigRead (pText, std::strlen (pText), &Status);
+
+	CHECK (Status.bPasswordSet);
+	CHECK_STR (Status.PSK, "");
+}
+
+TEST (WPAConfigRawHexPSKRoundtrip)
+{
+	TWiFiConfig W;
+	std::strncpy (W.SSID, "Home", sizeof W.SSID - 1);
+	std::strncpy (W.PSK, s_HexPSK, sizeof W.PSK - 1);
+	W.PSK[sizeof W.PSK - 1] = '\0';
+	W.Country[0] = 'D'; W.Country[1] = 'E'; W.Country[2] = '\0';
+
+	char Buf[512];
+	CHECK_EQ (ConfigWriteWPA (W, Buf, sizeof Buf), ConfigWriteOK);
+
+	char Expected[100];
+	std::snprintf (Expected, sizeof Expected, "\tpsk=%s\n", s_HexPSK);
+	CHECK (std::strstr (Buf, Expected) != 0);	// unquoted: a raw key, not a passphrase
+
+	TWiFiStatus Status;
+	WPAConfigRead (Buf, std::strlen (Buf), &Status);
+	CHECK_STR (Status.PSK, s_HexPSK);
 }

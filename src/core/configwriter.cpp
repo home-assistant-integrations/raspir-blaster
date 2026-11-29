@@ -112,6 +112,20 @@ static bool AppendWPAString (CTextWriter &W, const char *pKey, const char *pValu
 	return true;
 }
 
+bool ConfigPSKIsRawKey (const char *pPSK)
+{
+	unsigned n = 0;
+	for (; pPSK[n] != '\0'; n++)
+	{
+		char ch = pPSK[n];
+		if (!(   (ch >= '0' && ch <= '9')
+		      || (ch >= 'a' && ch <= 'f')
+		      || (ch >= 'A' && ch <= 'F')))
+			return false;
+	}
+	return n == CONFIGWRITER_WIFI_PSK_HEX_LEN;
+}
+
 TConfigWriteResult ConfigWriteWPA (const TWiFiConfig &WiFi,
                                    char *pBuf, size_t nSize)
 {
@@ -128,10 +142,23 @@ TConfigWriteResult ConfigWriteWPA (const TWiFiConfig &WiFi,
 	if (!bOpen && !ConfigValueSafe (WiFi.PSK))
 		return ConfigWriteInvalidField;
 
+	// A 64-character value is only valid as a raw hex key; passphrases
+	// have at most 63 characters.
+	if (!bOpen && !ConfigPSKIsRawKey (WiFi.PSK))
+	{
+		unsigned nLen = 0;
+		while (WiFi.PSK[nLen] != '\0')
+			nLen++;
+		if (nLen >= CONFIGWRITER_WIFI_PSK_HEX_LEN)
+			return ConfigWriteInvalidField;
+	}
+
 	CTextWriter W (pBuf, nSize);
 
-	W.Append ("ctrl_interface=DIR=/var/run/wpa_supplicant GROUP=netdev\n");
-	W.Append ("update_config=1\n");
+	// Same format as config/wpa_supplicant.conf.example and Circle's
+	// hello_wlan sample. No ctrl_interface or update_config: Circle's
+	// wpa_supplicant has no control socket and cannot rewrite its file,
+	// and a file with them made a Zero W boot-loop.
 	W.Append ("country=");
 	W.AppendChar (WiFi.Country[0]);
 	W.AppendChar (WiFi.Country[1]);
@@ -148,8 +175,16 @@ TConfigWriteResult ConfigWriteWPA (const TWiFiConfig &WiFi,
 	}
 	else
 	{
-		if (!AppendWPAString (W, "psk", WiFi.PSK))
+		if (ConfigPSKIsRawKey (WiFi.PSK))
+		{
+			W.Append ("\tpsk=");	// raw key: unquoted
+			W.Append (WiFi.PSK);
+			W.AppendChar ('\n');
+		}
+		else if (!AppendWPAString (W, "psk", WiFi.PSK))
 			return ConfigWriteInvalidField;
+		W.Append ("\tproto=WPA2\n");
+		W.Append ("\tkey_mgmt=WPA-PSK\n");
 	}
 
 	W.Append ("}\n");

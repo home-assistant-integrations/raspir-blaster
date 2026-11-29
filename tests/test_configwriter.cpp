@@ -180,11 +180,17 @@ TEST (ConfigWriteWPAProducesValidOutput)
 	CHECK_EQ ((int) r, (int) ConfigWriteOK);
 
 	std::string s (buf);
-	CHECK (s.find ("ctrl_interface=") != std::string::npos);
-	CHECK (s.find ("country=DE\n") != std::string::npos);
-	CHECK (s.find ("ssid=\"MyNetwork\"\n") != std::string::npos);
-	CHECK (s.find ("psk=\"MyPassphrase\"\n") != std::string::npos);
-	CHECK (s.find ("key_mgmt") == std::string::npos);
+	// The format of config/wpa_supplicant.conf.example and Circle's
+	// sample: no ctrl_interface/update_config (no control socket and no
+	// config rewriting on bare metal; with them the Zero W boot-looped).
+	CHECK_STR (buf, "country=DE\n\nnetwork={\n"
+			"\tssid=\"MyNetwork\"\n"
+			"\tpsk=\"MyPassphrase\"\n"
+			"\tproto=WPA2\n"
+			"\tkey_mgmt=WPA-PSK\n"
+			"}\n");
+	CHECK (s.find ("ctrl_interface") == std::string::npos);
+	CHECK (s.find ("update_config") == std::string::npos);
 }
 
 TEST (ConfigWriteWPAOpenNetwork)
@@ -320,4 +326,20 @@ TEST (OTAPasswordDumpNotSet)
 	ConfigDump (c, buf, sizeof buf);
 	std::string s (buf);
 	CHECK (s.find ("ota_password=(not set)") != std::string::npos);
+}
+
+TEST (ConfigWriteWPARejects64CharPassphrase)
+{
+	// 64 characters that are not all hex: neither a passphrase (max 63)
+	// nor a raw key.
+	TWiFiConfig w;
+	std::strncpy (w.SSID, "Home", sizeof w.SSID - 1);
+	w.SSID[sizeof w.SSID - 1] = '\0';
+	std::strncpy (w.PSK, "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+		      sizeof w.PSK - 1);
+	w.PSK[sizeof w.PSK - 1] = '\0';
+	w.Country[0] = 'D'; w.Country[1] = 'E'; w.Country[2] = '\0';
+
+	char Buf[512];
+	CHECK_EQ (ConfigWriteWPA (w, Buf, sizeof Buf), ConfigWriteInvalidField);
 }
