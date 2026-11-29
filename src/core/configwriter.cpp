@@ -155,8 +155,10 @@ TConfigWriteResult ConfigWriteWPA (const TWiFiConfig &WiFi,
 
 	CTextWriter W (pBuf, nSize);
 
-	W.Append ("ctrl_interface=DIR=/var/run/wpa_supplicant GROUP=netdev\n");
-	W.Append ("update_config=1\n");
+	// Same format as config/wpa_supplicant.conf.example and Circle's
+	// hello_wlan sample. No ctrl_interface or update_config: Circle's
+	// wpa_supplicant has no control socket and cannot rewrite its file,
+	// and a file with them made a Zero W boot-loop.
 	W.Append ("country=");
 	W.AppendChar (WiFi.Country[0]);
 	W.AppendChar (WiFi.Country[1]);
@@ -181,6 +183,8 @@ TConfigWriteResult ConfigWriteWPA (const TWiFiConfig &WiFi,
 		}
 		else if (!AppendWPAString (W, "psk", WiFi.PSK))
 			return ConfigWriteInvalidField;
+		W.Append ("\tproto=WPA2\n");
+		W.Append ("\tkey_mgmt=WPA-PSK\n");
 	}
 
 	W.Append ("}\n");

@@ -39,6 +39,13 @@ the [README](README.md#releases).
   before the network had an IP address. It now starts once the network is
   up. Devices on 2026.11.3 to 2026.11.5 have to be updated once by copying
   the new firmware to the SD card.
+- Saving Wi-Fi settings through the API (setup mode since 2026.11.3) wrote
+  a `wpa_supplicant.conf` that the firmware cannot use: with
+  `ctrl_interface` and `update_config` lines and without `proto` and
+  `key_mgmt`, a Zero W restarted every few seconds after the next boot. The
+  file is now written in the format of `wpa_supplicant.conf.example`. A card
+  with such a file is fixed by removing the first two lines and adding
+  `proto=WPA2` and `key_mgmt=WPA-PSK` to the `network` block.
 
 ### Security
 

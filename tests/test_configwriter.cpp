@@ -180,11 +180,17 @@ TEST (ConfigWriteWPAProducesValidOutput)
 	CHECK_EQ ((int) r, (int) ConfigWriteOK);
 
 	std::string s (buf);
-	CHECK (s.find ("ctrl_interface=") != std::string::npos);
-	CHECK (s.find ("country=DE\n") != std::string::npos);
-	CHECK (s.find ("ssid=\"MyNetwork\"\n") != std::string::npos);
-	CHECK (s.find ("psk=\"MyPassphrase\"\n") != std::string::npos);
-	CHECK (s.find ("key_mgmt") == std::string::npos);
+	// The format of config/wpa_supplicant.conf.example and Circle's
+	// sample: no ctrl_interface/update_config (no control socket and no
+	// config rewriting on bare metal; with them the Zero W boot-looped).
+	CHECK_STR (buf, "country=DE\n\nnetwork={\n"
+			"\tssid=\"MyNetwork\"\n"
+			"\tpsk=\"MyPassphrase\"\n"
+			"\tproto=WPA2\n"
+			"\tkey_mgmt=WPA-PSK\n"
+			"}\n");
+	CHECK (s.find ("ctrl_interface") == std::string::npos);
+	CHECK (s.find ("update_config") == std::string::npos);
 }
 
 TEST (ConfigWriteWPAOpenNetwork)
