@@ -297,7 +297,13 @@ up to 80 s. The hidden learned buttons are no longer on the dashboard.
 
 Both call the script with `action: script.prebox_set_power`, which waits for
 it to finish, including the time a queued call waits for a running one (Apple
-TV switched off and on again quickly). In "Fernsehton auf das Hifi-System" a
+TV switched off and on again quickly).
+
+Both automations run in `mode: queued` (up to 5), not the default `single`:
+an "off" run can take up to 80 s, and in `single` mode a second "off" trigger
+during that time was dropped (2026-12-17, 21:23:15). After off → on → off
+within 80 s the amp would have stayed on. Queued runs are safe because
+`prebox_set_power` reads the state before it sends anything. In "Fernsehton auf das Hifi-System" a
 `parallel` action runs
 two sequences:
 
