@@ -5,8 +5,9 @@ although its remote only has a power *toggle*. The design closes the loop
 with a power-metering plug: Home Assistant sees whether the amp is on, sends
 the toggle only when needed, and checks that it worked.
 
-Status: design, not implemented. The power-metering plug is in Home
-Assistant and measured ([section 5](#5-values-to-measure)). It needs no
+Status: implemented in Home Assistant on 2026-12-17 (sections 4.1–4.5), with
+the values measured in [section 5](#5-values-to-measure). The tests that
+switch the amp are still open ([section 7](#7-test-plan)). It needs no
 firmware change. It builds on the learned buttons from
 [Training IR remotes](train-ir-remote.md).
 
@@ -74,8 +75,10 @@ below makes it unnecessary.
 ### Non-goals
 
 - Discrete power codes: the amp has no power-on code (section 2).
-- Switching the amp's mains power: whether the amp starts up when power comes
-  back is unknown. Cutting a live preamp can also thump the speakers.
+- Switching the amp's mains power: the relay of the "Amp Switch" plug
+  (`switch.wohnzimmer_amp_switch`) always stays on. The plug only measures
+  whether the amp is on. Whether the amp starts up when power comes back is
+  unknown, and cutting a live preamp can thump the speakers.
 - Firmware changes: everything runs in Home Assistant.
 - Other devices: the pattern applies to any toggle-only device, but this
   document covers the PreBox only.
@@ -87,9 +90,9 @@ below makes it unnecessary.
 | Entity | Kind | Purpose |
 | --- | --- | --- |
 | `sensor.wohnzimmer_amp_switch_current_power` | Tapo P115 plug "Amp Switch" | Power draw in W |
-| `binary_sensor.prebox_on` | Threshold helper | `on` while the power draw is above the threshold |
+| `binary_sensor.prebox_on` | Threshold helper "PreBox on" | `on` while the power draw is above the threshold |
 | `script.prebox_set_power` | Script, field `target` | Brings the amp into state `on` or `off` |
-| `script.prebox_power_toggle` | Script | The toggle button for people |
+| `script.prebox_power_toggle` | Script | Switches the amp to the opposite state |
 | `button.ir_pro_ject_prebox_ds2_power_on` | learned MQTT button | Power toggle with toggle bit 1, internal |
 | `button.ir_pro_ject_prebox_ds2_power_off` | learned MQTT button | Power toggle with toggle bit 0, internal |
 
@@ -97,6 +100,11 @@ The two learned buttons keep their entity IDs, so nothing needs to be
 learned again. Their display names change to "Power toggle (T1)" and "Power
 toggle (T0)" (entity registry name override), and they are hidden. They stay
 building blocks for the scripts.
+
+The Threshold helper attaches itself to the plug's device, so Home Assistant
+named it `binary_sensor.wohnzimmer_amp_switch_prebox_on` (friendly name "Amp
+Switch PreBox on"); it was renamed to `binary_sensor.prebox_on` right after
+it was created.
 
 ### 4.2 State: `binary_sensor.prebox_on`
 
@@ -136,13 +144,22 @@ draw rose only after `confirm_timeout`, step 3 switches the amp back.
 `confirm_timeout` must therefore be longer than the slowest measured switch
 (section 5).
 
-Sketch (to be checked against the HA version in use when implemented):
+As implemented (Settings → Automations & scenes → Scripts → "PreBox set
+power", YAML view; the `alias`/`note` texts of the steps are left out and the
+description is shortened):
 
 ```yaml
 alias: PreBox set power
+description: >-
+  Brings the Pro-Ject PreBox DS2 into state on or off. ... The Amp Switch
+  relay is never switched.
+icon: mdi:amplifier
 mode: single
 fields:
   target:
+    name: Target
+    description: State the amp should end in.
+    required: true
     selector:
       select:
         options: ["on", "off"]
@@ -155,7 +172,10 @@ sequence:
       - action: persistent_notification.create
         data:
           title: PreBox
-          message: "PreBox power state unknown, nothing sent."
+          message: >-
+            PreBox power state unknown (Amp Switch plug unavailable),
+            nothing sent.
+          notification_id: prebox_power
       - stop: "Power state unknown"
         error: true
   - if:
@@ -168,6 +188,7 @@ sequence:
       entity_id: button.ir_pro_ject_prebox_ds2_power_on   # toggle bit 1
   - wait_template: "{{ is_state('binary_sensor.prebox_on', target) }}"
     timeout: "00:00:40"   # confirm_timeout, section 5.4
+    continue_on_timeout: true
   - if:
       - condition: template
         value_template: "{{ not wait.completed }}"
@@ -177,6 +198,7 @@ sequence:
           entity_id: button.ir_pro_ject_prebox_ds2_power_off   # toggle bit 0
       - wait_template: "{{ is_state('binary_sensor.prebox_on', target) }}"
         timeout: "00:00:40"
+        continue_on_timeout: true
       - if:
           - condition: template
             value_template: "{{ not wait.completed }}"
@@ -184,33 +206,72 @@ sequence:
           - action: persistent_notification.create
             data:
               title: PreBox
-              message: "PreBox did not switch {{ target }}."
+              message: >-
+                PreBox did not switch {{ target }}. Check the IR blaster,
+                its aim, and the amp's mains power.
+              notification_id: prebox_power
           - stop: "No state change"
             error: true
 ```
+
+Both notifications use the same `notification_id`, so a new one replaces
+the last instead of piling up.
 
 `wait_template` (not `wait_for_trigger`) is right here: it passes at once if
 the state is already reached, which happens when the sensor reports quickly.
 The templates compare the sensor with the script's own field, which a native
 state condition cannot do.
 
-### 4.4 Toggle button: `script.prebox_power_toggle`
+### 4.4 Toggle script and dashboard
 
-Mode `single`. It calls `script.prebox_set_power` with `target: "off"` if
-`binary_sensor.prebox_on` is `on`, otherwise with `target: "on"`. On a
-dashboard it is a button card (or tile) on this script. The hidden learned
-buttons are not on dashboards.
+`script.prebox_power_toggle`, mode `single`: if `binary_sensor.prebox_on` is
+`on`, it calls `script.prebox_set_power` with `target: "off"`, otherwise
+with `target: "on"`. An `unavailable` or `unknown` state takes the second
+branch, and `prebox_set_power` then stops at step 0 without sending
+anything. All its conditions are native.
+
+The dashboard does not use the toggle script. The "Amp" view of the "Media
+Control" dashboard keeps its two buttons "Power on" and "Power off"
+(Bubble Card sub-buttons). Each starts `script.prebox_set_power` with a fixed
+target, so a button can never switch the amp the wrong way:
+
+```yaml
+tap_action:
+  action: perform-action
+  perform_action: script.turn_on
+  target:
+    entity_id: script.prebox_set_power
+  data:
+    variables:
+      target: "on"   # "off" on the Power off button
+```
+
+`script.turn_on` starts the script and returns at once. Calling
+`script.prebox_set_power` directly would block the tap until the script ends,
+up to 80 s. The hidden learned buttons are no longer on the dashboard.
 
 ### 4.5 Automations
 
-| Automation | Today | New |
+| Automation | Before | Now |
 | --- | --- | --- |
-| Fernsehton auf das Hifi-System | presses "Power on" | `script.prebox_set_power`, `target: "on"` |
-| Apple TV turned off | presses "Power off" | `script.prebox_set_power`, `target: "off"` |
+| Fernsehton auf das Hifi-System (displayed as "Apple TV turned on: TV sound to Hifi") | pressed "Power on", then switched on the DMP-A6 and selected PreBox input 1 | `script.prebox_set_power`, `target: "on"`, then input 1, in parallel with the DMP-A6 steps |
+| Apple TV turned off | pressed "Power off" | `script.prebox_set_power`, `target: "off"` |
 
-The automations call the script with `action: script.prebox_set_power`, which
-waits for it to finish, so later steps (e.g. selecting the PreBox input) run
-only once the amp is on.
+Both call the script with `action: script.prebox_set_power`, which waits for
+it to finish. In "Fernsehton auf das Hifi-System" a `parallel` action runs
+two sequences:
+
+1. "PreBox: einschalten, dann Eingang 1": `script.prebox_set_power` with
+   `target: "on"`, then the learned "Input 1" button. The input is sent only
+   once the amp is on.
+2. "DMP-A6: einschalten und Ein-/Ausgang setzen": the unchanged DMP-A6
+   steps (power on if off, wait for the boot, select optical input and
+   analog RCA output).
+
+Without `parallel`, confirming the amp's state (up to 30 s, the plug's poll
+interval) would delay the DMP-A6 boot (about 1 min). If the PreBox fails to
+switch, the script's error ends the automation run with an error, after the
+notification.
 
 ## 5. Values to measure
 
@@ -266,8 +327,8 @@ next poll, up to 30 s after the press, so step 2 would always time out,
 and step 3 would switch the amp back (the late wake-up case of
 [section 4.3](#43-switching-scriptprebox_set_power)). Two ways out:
 
-- **Wait for the poll:** `confirm_timeout` = 40 s, the value in the sketch
-  of [section 4.3](#43-switching-scriptprebox_set_power). A switch then
+- **Wait for the poll:** `confirm_timeout` = 40 s. This is what the script
+  in [section 4.3](#43-switching-scriptprebox_set_power) does. A switch then
   takes up to about 30 s, a failure up to 80 s before the notification.
 - **Force a reading:** after each press, wait a few seconds, then call
   `homeassistant.update_entity` on the power sensor, so the reading does not
@@ -298,15 +359,15 @@ observation, not a test: the non-goal on switching mains power
 
 ## 7. Test plan
 
-1. Amp off, run the toggle script: the amp turns on, the sensor goes `on`.
-2. Amp on, run the toggle script: the amp turns off.
-3. Press the amp's own remote power button, then run the toggle script: it
-   still switches (checks the toggle-bit retry).
-4. Amp on, run `script.prebox_set_power` with `target: "on"`: nothing is
-   sent.
-5. Block the IR path, run the toggle script: notification after two
-   timeouts, the script ends with an error.
-6. Make the plug unavailable (unplug it or disable its entity), run the
-   toggle script: notification, nothing sent.
-7. Both automations: Apple TV on → amp on and input selected; Apple TV off →
-   amp off. Repeat with the amp already in the target state: nothing sent.
+| # | Test | Expected | Result |
+| --- | --- | --- | --- |
+| 1 | Amp off, tap "Power on" on the dashboard | The amp turns on within about 30 s, `binary_sensor.prebox_on` goes `on` | open |
+| 2 | Amp on, tap "Power off" | The amp turns off | open |
+| 3 | Switch the amp with its own remote, then run the toggle script | It still switches (checks the toggle-bit retry, up to about 70 s) | open |
+| 4 | Amp on, run `script.prebox_set_power` with `target: "on"` | Stops at "Already on", nothing sent | passed 2026-12-17: the trace ends at step 1, no button pressed |
+| 5 | Block the IR path, tap "Power on" with the amp off | Notification after two timeouts (80 s), the script ends with an error | open |
+| 6 | Disable `sensor.wohnzimmer_amp_switch_current_power`, run the toggle script | Notification, nothing sent | open |
+| 7 | Apple TV on, then off | Amp on and input 1 selected, DMP-A6 on with its input and output set; then amp off. Repeated with the amp already in the target state: nothing sent | open |
+
+Test 6 disables the sensor entity instead of unplugging the plug: unplugging
+it would also cut the amp's mains power. Enable the entity again afterwards.
