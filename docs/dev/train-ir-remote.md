@@ -275,7 +275,9 @@ treats two presses in a row with the same toggle bit as "held". For
 volume, held means "keep changing", which works. For a toggle command (power,
 mute), the second press may be ignored. A user can learn the button twice,
 once per variant (e.g. `power` and `power_b`), and alternate between them.
-Doing that automatically is [future work](#10-future-work).
+Doing that automatically is [future work](#10-future-work). For a power
+toggle, [PreBox power control](prebox-power-control.md) closes the loop with
+a power-metering plug and retries with the other toggle bit.
 
 ## 7. Persistence and backup
 
