@@ -43,14 +43,42 @@ values of the toggle bit.
 
 ### Toggle bit suppression
 
-The amp ignores a power frame whose toggle bit equals that of the last power
-frame it accepted. It treats such a frame as "key still held". This has no
-timeout: a press minutes later is still ignored. Presses on the original
-remote count too. A single learned button can therefore never switch the amp
-reliably: whether it works depends on what the amp accepted last.
+The amp ignores a frame whose toggle bit equals that of the **last frame it
+received, of any command**, including frames it ignored. It treats such a
+frame as "key still held". This has no timeout: a press minutes later is
+still ignored. Presses on the original remote count too. A single learned
+button can therefore never switch the amp reliably: whether it works depends
+on what the amp received last.
 
-Observed sequence: the amp in standby ignored command 28 with toggle bit 0
-(twice), woke up on toggle bit 1, and then went to standby on toggle bit 0.
+Observed sequence (2026-12-13): the amp in standby ignored command 28 with
+toggle bit 0 (twice), woke up on toggle bit 1, and then went to standby on
+toggle bit 0.
+
+The first version of this document assumed that the memory held only the
+last *accepted power* frame. A failure on 2026-12-17 disproved it: the amp
+ignored a power frame with toggle bit 0 that came 22 s after "Input 1",
+which also has toggle bit 0. Controlled presses the same evening (UTC; "last"
+is the toggle bit of the previous frame the amp received):
+
+| Time | Frame | Last | Amp |
+| --- | --- | --- | --- |
+| 20:26:35 | Power T0 | 0 (power T0, ignored) | ignored |
+| 20:27:27 | Power T1 | 0 | turned off |
+| 20:30:07 | Power T1 | 1 | ignored |
+| 20:30:47 | Power T0 | 1 | turned on |
+| 20:31:00 | Power T1 | 0 | turned off |
+| 20:31:30 | Power T1 | 1 | ignored |
+| 20:32:10 | Power T0 | 1 | turned on |
+
+At 20:27:27 the last *accepted* power frame was T1 (17:41), yet T1 was
+accepted, which rules out the old rule. All learned PreBox frames are RC5
+address 18; their toggle bits: Input 1, 3, 5 and "Power off" 0; Input 2, 4,
+Vol+, Vol− and "Power on" 1.
+
+Open question: on 2026-12-17 at 05:17 a power T0 was accepted although the
+previous frame sent by Home Assistant (Input 1, 04:32) also had toggle bit 0.
+Most likely the original remote was used in between; the blaster's receiver
+does not see it (no remote frame in two days of its events).
 
 ### No discrete codes for power on
 
@@ -117,8 +145,13 @@ native helper avoids a template sensor.
 
 ### 4.3 Switching: `script.prebox_set_power`
 
-Input: `target` (`on` or `off`). Mode: `single`, so a second call while one is
-running is ignored instead of switching back.
+Input: `target` (`on` or `off`). Mode: `queued` (up to 5), so a second call
+while one is running waits for it to finish instead of being rejected. Each
+queued run reads the state again in step 1, so a repeated request sends
+nothing. `single` was the first choice and caused the failure of
+2026-12-17 ([section 2](#toggle-bit-suppression)): an automation whose call
+was rejected went on and sent "Input 1" between the two presses of the
+running call.
 
 0. If `binary_sensor.prebox_on` is `unavailable` or `unknown`: send a
    persistent notification and stop with an error. Nothing is sent, because
@@ -127,17 +160,21 @@ running is ignored instead of switching back.
    sent.
 2. Press "Power toggle (T1)". Wait up to `confirm_timeout` for the sensor to
    reach `target`. If it does: done.
-3. Otherwise the amp ignored toggle bit 1, so its last accepted frame had
-   toggle bit 1. Press "Power toggle (T0)" and wait again. If the sensor
-   reaches `target`: done.
+3. Otherwise the amp ignored toggle bit 1, so the last frame it received
+   had toggle bit 1, and now step 2's frame has too. Press "Power toggle
+   (T0)" and wait again. If the sensor reaches `target`: done.
 4. Otherwise: send a persistent notification ("PreBox did not switch to
    `target`") and stop with an error. No further tries, so a broken path
    (blaster offline, aim, amp unplugged) cannot make the script toggle back
    and forth.
 
 Steps 2 and 3 cover both possible states of the amp's toggle memory, so one
-of them is always accepted. The order T1 → T0 is arbitrary: whichever frame
-the amp ignores costs one `confirm_timeout`.
+of them is always accepted, **provided no other PreBox frame reaches the amp
+between them**: during the up to 40 s wait, a frame with toggle bit 0 (Input
+1, 3, 5, or the original remote) makes step 3's T0 look like a held key.
+Queued mode keeps the script's own callers from doing that; a dashboard
+Input or Vol button or the original remote still can. The order T1 → T0 is
+arbitrary: whichever frame the amp ignores costs one `confirm_timeout`.
 
 The amp can also wake up late: if step 2's frame was accepted but the power
 draw rose only after `confirm_timeout`, step 3 switches the amp back.
@@ -154,7 +191,8 @@ description: >-
   Brings the Pro-Ject PreBox DS2 into state on or off. ... The Amp Switch
   relay is never switched.
 icon: mdi:amplifier
-mode: single
+mode: queued
+max: 5
 fields:
   target:
     name: Target
@@ -258,7 +296,9 @@ up to 80 s. The hidden learned buttons are no longer on the dashboard.
 | Apple TV turned off | pressed "Power off" | `script.prebox_set_power`, `target: "off"` |
 
 Both call the script with `action: script.prebox_set_power`, which waits for
-it to finish. In "Fernsehton auf das Hifi-System" a `parallel` action runs
+it to finish, including the time a queued call waits for a running one (Apple
+TV switched off and on again quickly). In "Fernsehton auf das Hifi-System" a
+`parallel` action runs
 two sequences:
 
 1. "PreBox: einschalten, dann Eingang 1": `script.prebox_set_power` with
@@ -355,19 +395,22 @@ observation, not a test: the non-goal on switching mains power
 | IR path blocked, amp unplugged | Both presses without effect: notification, script ends with an error |
 | Amp switched with the original remote | The sensor follows, the next call sees the real state |
 | Plug unavailable | `binary_sensor.prebox_on` is `unavailable`: step 0 stops with a notification, nothing is sent |
-| Double press of the toggle button | `single` mode ignores the second press |
+| Double press of the toggle button | The toggle script's `single` mode ignores the second press |
+| Several requests in a row (dashboard taps, automations) | `prebox_set_power` runs them one after the other; each reads the state first, so the amp ends in the state of the last request |
+| Another PreBox frame between the two presses (dashboard Input/Vol button, original remote) | It can mask step 3's frame: both presses without effect, notification; the next call switches correctly |
 
 ## 7. Test plan
 
 | # | Test | Expected | Result |
 | --- | --- | --- | --- |
-| 1 | Amp off, tap "Power on" on the dashboard | The amp turns on within about 30 s, `binary_sensor.prebox_on` goes `on` | open |
+| 1 | Amp off, tap "Power on" on the dashboard | The amp turns on within about 30 s, `binary_sensor.prebox_on` goes `on` | passed 2026-12-17 via the retry: T1 ignored (the last frame was T1), T0 accepted after 40 s, `on` after 53 s. Three more taps (off, on, on) ran queued in order, each as the rule in section 2 predicts |
 | 2 | Amp on, tap "Power off" | The amp turns off | open |
 | 3 | Switch the amp with its own remote, then run the toggle script | It still switches (checks the toggle-bit retry, up to about 70 s) | open |
 | 4 | Amp on, run `script.prebox_set_power` with `target: "on"` | Stops at "Already on", nothing sent | passed 2026-12-17: the trace ends at step 1, no button pressed |
 | 5 | Block the IR path, tap "Power on" with the amp off | Notification after two timeouts (80 s), the script ends with an error | open |
 | 6 | Disable `sensor.wohnzimmer_amp_switch_current_power`, run the toggle script | Notification, nothing sent | open |
 | 7 | Apple TV on, then off | Amp on and input 1 selected, DMP-A6 on with its input and output set; then amp off. Repeated with the amp already in the target state: nothing sent | open |
+| 8 | Amp on, Apple TV off and on again within about 20 s (the failure of 2026-12-17) | The "off" run ends first, then the queued "on" run switches the amp on and only then sends Input 1 | open |
 
 Test 6 disables the sensor entity instead of unplugging the plug: unplugging
 it would also cut the amp's mains power. Enable the entity again afterwards.
